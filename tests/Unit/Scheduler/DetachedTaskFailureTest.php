@@ -44,7 +44,7 @@ final class DetachedTaskFailureTest extends TestCase
             }
         });
 
-        $descriptors->attach($scheduler->every(static fn() => throw new \RuntimeException('tick failed'), 0.001));
+        $descriptors[$scheduler->every(static fn() => throw new \RuntimeException('tick failed'), 0.001)] = null; // attach() is deprecated in PHP 8.5
         $loop->run();
 
         self::assertSame(3, $failures);
