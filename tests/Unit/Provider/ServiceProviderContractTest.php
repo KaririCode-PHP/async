@@ -4,15 +4,24 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Tests\Unit\Provider;
 
+use KaririCode\Async\Channel\BroadcastChannel;
+use KaririCode\Async\Contract\Scheduler;
 use KaririCode\Async\Core\PromiseAggregator;
+use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Provider\AsyncServiceProvider;
 use KaririCode\Async\Scheduler\TaskScheduler;
 use KaririCode\Async\Tests\Fixture\ArrayContainer;
+use KaririCode\Async\ValueObject\AsyncConfiguration;
+use KaririCode\Async\Worker\WorkerPool;
 use KaririCode\Contract\DI\ServiceProvider;
 use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(AsyncServiceProvider::class)]
+#[CoversClass(AsyncConfiguration::class)]
+#[CoversClass(InvalidConfigurationException::class)]
 final class ServiceProviderContractTest extends TestCase
 {
     public function testImplementsTheContractProvider(): void
@@ -59,5 +68,80 @@ final class ServiceProviderContractTest extends TestCase
         self::assertInstanceOf(EventLoop::class, $loop);
         self::assertSame($loop, $container->get(EventLoop::class));
         self::assertInstanceOf(PromiseAggregator::class, $container->get(PromiseAggregator::class));
+    }
+
+    public function testTheSchedulerContractResolvesToTheSameScheduler(): void
+    {
+        $container = new ArrayContainer();
+        $container->instance(EventLoop::class, new LoopDriver());
+        (new AsyncServiceProvider())->register($container);
+
+        self::assertSame($container->get(TaskScheduler::class), $container->get(Scheduler::class));
+    }
+
+    public function testABindingThatIsNotAnEventLoopIsRefused(): void
+    {
+        $container = new ArrayContainer();
+        $container->instance(EventLoop::class, new \stdClass());
+        (new AsyncServiceProvider())->register($container);
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionCode(3002);
+        $container->get(PromiseAggregator::class);
+    }
+
+    public function testATaskSchedulerBindingThatIsNotOneIsRefused(): void
+    {
+        $container = new ArrayContainer();
+        $container->instance(EventLoop::class, new LoopDriver());
+        (new AsyncServiceProvider())->register($container);
+        $container->instance(TaskScheduler::class, new \stdClass());
+
+        $this->expectException(InvalidConfigurationException::class);
+        $container->get(Scheduler::class);
+    }
+
+    public function testTheConfigurationReachesTheServices(): void
+    {
+        $container = new ArrayContainer();
+        $container->instance(EventLoop::class, new LoopDriver());
+        (new AsyncServiceProvider(new AsyncConfiguration(maxWorkers: 3, broadcastBufferCapacity: 1)))->register($container);
+
+        $pool = $container->get(WorkerPool::class);
+        self::assertInstanceOf(WorkerPool::class, $pool);
+        self::assertSame(3, $pool->workerCount);
+
+        $broadcast = $container->get(BroadcastChannel::class);
+        self::assertInstanceOf(BroadcastChannel::class, $broadcast);
+        self::assertSame(1, $broadcast->subscribe()->capacity);
+    }
+
+    public function testBootDoesNothing(): void
+    {
+        $container = new ArrayContainer();
+        $provider = new AsyncServiceProvider();
+        $provider->register($container);
+        $provider->boot();
+
+        self::assertSame(0, $container->resolutions);
+    }
+
+    public function testTheDefaultConfigurationIsFourWorkersAndBuffersOf64(): void
+    {
+        $configuration = new AsyncConfiguration();
+
+        self::assertSame([4, 64], [$configuration->maxWorkers, $configuration->broadcastBufferCapacity]);
+    }
+
+    public function testAConfigurationCountBelowOneIsRefused(): void
+    {
+        foreach ([['maxWorkers' => 0], ['broadcastBufferCapacity' => 0]] as $arguments) {
+            try {
+                new AsyncConfiguration(...$arguments);
+                self::fail((string) array_key_first($arguments));
+            } catch (InvalidConfigurationException $e) {
+                self::assertSame(3002, $e->getCode());
+            }
+        }
     }
 }

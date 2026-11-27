@@ -6,12 +6,17 @@ namespace KaririCode\Async\Tests\Integration;
 
 use KaririCode\Async\Channel\UnbufferedChannel;
 use KaririCode\Async\Enum\WorkerStatus;
-use KaririCode\Async\Exception\ChannelException;
-use KaririCode\Async\Exception\WorkerException;
+use KaririCode\Async\Exception\ChannelMisuseException;
+use KaririCode\Async\Exception\WorkerCapacityException;
 use KaririCode\Async\Worker\FiberWorker;
 use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(FiberWorker::class)]
+#[CoversClass(UnbufferedChannel::class)]
+#[CoversClass(ChannelMisuseException::class)]
+#[CoversClass(WorkerCapacityException::class)]
 final class FiberWorkerTest extends TestCase
 {
     public function testEachTaskRunsInsideAFiber(): void
@@ -71,7 +76,10 @@ final class FiberWorkerTest extends TestCase
             $suspension = $loop->createSuspension();
             $loop->delay(0.01, static fn() => $suspension->resume('io-ready'));
 
-            return (string) $suspension->suspend();
+            $value = $suspension->suspend();
+            self::assertIsString($value);
+
+            return $value;
         })->then(static function (string $value) use (&$result): void {
             $result = $value;
         });
@@ -86,7 +94,7 @@ final class FiberWorkerTest extends TestCase
         $worker->submit(static fn(): int => 1);
         $worker->submit(static fn(): int => 2);
 
-        $this->expectException(WorkerException::class);
+        $this->expectException(WorkerCapacityException::class);
         $worker->submit(static fn(): int => 3);
     }
 
@@ -108,7 +116,7 @@ final class FiberWorkerTest extends TestCase
 
     public function testBlockingChannelUseOutsideAFiberFailsWithAQueueError(): void
     {
-        $this->expectException(ChannelException::class);
+        $this->expectException(ChannelMisuseException::class);
         $this->expectExceptionCode(3023);
 
         (new UnbufferedChannel(new LoopDriver()))->send('no receiver, no fiber');

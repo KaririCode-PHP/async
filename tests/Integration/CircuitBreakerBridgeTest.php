@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace KaririCode\Async\Tests\Integration;
 
 use KaririCode\Async\Core\Deferred;
+use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Integration\CircuitBreakerBridge;
 use KaririCode\Async\Tests\Fixture\RecordingCircuitBreaker;
 use KaririCode\AsyncPrimitives\Exception\TimeoutException;
 use KaririCode\Contract\Resilience\CallNotPermittedException;
 use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(CircuitBreakerBridge::class)]
 final class CircuitBreakerBridgeTest extends TestCase
 {
     public function testASynchronousResultIsRecordedAsSuccess(): void
@@ -117,5 +120,67 @@ final class CircuitBreakerBridgeTest extends TestCase
         $loop->run();
 
         return $outcome;
+    }
+
+    public function testAnInvalidTimeoutIsRefusedBeforeAPermitIsTaken(): void
+    {
+        $breaker = new RecordingCircuitBreaker();
+        $bridge = new CircuitBreakerBridge($breaker, new LoopDriver());
+
+        foreach ([0.0, -1.0, \INF] as $timeout) {
+            try {
+                $bridge->execute(static fn(): string => 'never', $timeout);
+                self::fail((string) $timeout);
+            } catch (InvalidConfigurationException $e) {
+                self::assertSame(3002, $e->getCode());
+            }
+        }
+
+        self::assertSame([], $breaker->events, 'no permit was acquired, so none is left unsettled');
+
+        $this->expectException(InvalidConfigurationException::class);
+        new CircuitBreakerBridge($breaker, new LoopDriver(), defaultTimeoutSeconds: 0.0);
+    }
+
+    public function testAnOperationThatThrowsIsRecordedAsFailure(): void
+    {
+        $loop = new LoopDriver();
+        $breaker = new RecordingCircuitBreaker();
+        $error = null;
+
+        (new CircuitBreakerBridge($breaker, $loop))
+            ->execute(static fn(): never => throw new \RuntimeException('sync failure'))
+            ->catch(static function (\Throwable $e) use (&$error): void {
+                $error = $e->getMessage();
+            });
+        $loop->run();
+
+        self::assertSame('sync failure', $error);
+        self::assertSame(['acquired', 'failure: sync failure'], $breaker->events);
+    }
+
+    public function testATimeoutBeforeTheOperationStartsSkipsIt(): void
+    {
+        $loop = new LoopDriver();
+        $breaker = new RecordingCircuitBreaker();
+        $bridge = new CircuitBreakerBridge($breaker, $loop);
+        $ran = [];
+
+        // Called from a deferred callback, the operation's turn is the next tick; the busy wait after
+        // the call outlasts the timeout, and timers are checked before that next tick
+        $loop->defer(static function () use ($bridge, &$ran): void {
+            $bridge->execute(static function () use (&$ran): string {
+                $ran[] = 'operation';
+
+                return 'late';
+            }, 0.01)->catch(static fn(): null => null);
+            usleep(30_000);
+        });
+        $loop->run();
+
+        self::assertSame([], $ran, 'the operation never started');
+        self::assertCount(2, $breaker->events);
+        self::assertSame('acquired', $breaker->events[0]);
+        self::assertStringStartsWith('failure: ', $breaker->events[1]);
     }
 }

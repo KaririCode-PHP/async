@@ -10,6 +10,7 @@ use KaririCode\Async\Channel\BufferedChannel;
 use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
 use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -19,6 +20,9 @@ use PHPUnit\Framework\TestCase;
  * inputs; a failure is shrunk to the smallest counterexample, and ERIS_SEED
  * reproduces a run.
  */
+#[CoversClass(BufferedChannel::class)]
+#[CoversClass(AsyncConfiguration::class)]
+#[CoversClass(InvalidConfigurationException::class)]
 final class ChannelAndConfigurationPropertiesTest extends TestCase
 {
     use TestTrait;
@@ -47,10 +51,10 @@ final class ChannelAndConfigurationPropertiesTest extends TestCase
 
     public function testAnAsyncConfigurationExistsOnlyWithLegalValues(): void
     {
-        $this->forAll(Generators::choose(-2, 10), Generators::choose(-3, 64), Generators::choose(-5, 50))
-            ->then(function (int $workers, int $buffer, int $tickMs): void {
-                $legal = $workers >= 1 && $buffer >= 0 && $tickMs > 0;
-                $build = static fn() => new AsyncConfiguration(maxWorkers: $workers, defaultChannelBuffer: $buffer, schedulerTickIntervalSeconds: $tickMs / 1000);
+        $this->forAll(Generators::choose(-2, 10), Generators::choose(-3, 64))
+            ->then(function (int $workers, int $buffer): void {
+                $legal = $workers >= 1 && $buffer >= 1;
+                $build = static fn() => new AsyncConfiguration(maxWorkers: $workers, broadcastBufferCapacity: $buffer);
 
                 self::assertSame($legal, self::constructs($build));
             });

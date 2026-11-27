@@ -5,11 +5,20 @@ declare(strict_types=1);
 namespace KaririCode\Async\Tests\Unit\Worker;
 
 use KaririCode\Async\Enum\PromiseState;
-use KaririCode\Async\Exception\WorkerException;
+use KaririCode\Async\Enum\TaskPriority;
+use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\WorkerMisuseException;
 use KaririCode\Async\Worker\WorkerPool;
+use KaririCode\Async\Worker\WorkerTask;
+use KaririCode\AsyncPrimitives\Monitor\InMemoryMetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
+use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(WorkerPool::class)]
+#[CoversClass(WorkerTask::class)]
+#[CoversClass(WorkerMisuseException::class)]
 final class WorkerPoolTest extends TestCase
 {
     private EventLoop $loop;
@@ -61,7 +70,7 @@ final class WorkerPoolTest extends TestCase
         $pool = new WorkerPool($this->loop, workerCount: 2);
         $pool->shutdown();
 
-        $this->expectException(WorkerException::class);
+        $this->expectException(WorkerMisuseException::class);
         $pool->submit(fn() => 'too late');
     }
 
@@ -82,5 +91,146 @@ final class WorkerPoolTest extends TestCase
     {
         $pool = new WorkerPool($this->loop, workerCount: 8);
         $this->assertSame(8, $pool->workerCount);
+    }
+
+    public function testTheBacklogRunsByPriorityThenInSubmissionOrder(): void
+    {
+        $loop = new LoopDriver();
+        $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1);
+        $order = [];
+        $task = static function (string $name) use (&$order): \Closure {
+            return static function () use ($name, &$order): void {
+                $order[] = $name;
+            };
+        };
+
+        $pool->submit($task('running'));
+        foreach (['low-1', 'normal-1', 'low-2', 'normal-2', 'normal-3'] as $name) {
+            $pool->submit($task($name), str_starts_with($name, 'low') ? TaskPriority::Low : TaskPriority::Normal);
+        }
+        $pool->submit($task('critical'), TaskPriority::Critical);
+        self::assertSame(6, $pool->backlogSize);
+
+        $loop->run();
+
+        self::assertSame(['running', 'critical', 'normal-1', 'normal-2', 'normal-3', 'low-1', 'low-2'], $order);
+        self::assertSame(7, $pool->totalCompleted);
+    }
+
+    public function testShutdownRejectsTheBacklog(): void
+    {
+        $loop = new LoopDriver();
+        $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1);
+        $pool->submit(static fn(): string => 'runs');
+        $queued = $pool->submit(static fn(): string => 'never');
+
+        $pool->shutdown();
+        $loop->run();
+
+        $this->expectException(WorkerMisuseException::class);
+        $this->expectExceptionCode(3032);
+        $queued->wait();
+    }
+
+    public function testTaskLatencyIsReportedToTheMetricsCollector(): void
+    {
+        $loop = new LoopDriver();
+        $metrics = new InMemoryMetricsCollector();
+        $pool = new WorkerPool($loop, workerCount: 1, metrics: $metrics);
+
+        $pool->submit(static fn(): string => 'ok');
+        $pool->submit(static fn(): never => throw new \RuntimeException('failed'))->catch(static fn(): null => null);
+        $loop->run();
+
+        self::assertSame(2, $metrics->tracker('async.worker.task')?->count());
+        self::assertSame([1, 1, 2], [$pool->totalCompleted, $pool->totalFailed, $pool->totalSubmitted]);
+    }
+
+    public function testCountsBelowOneAreRefused(): void
+    {
+        foreach ([['workerCount' => 0], ['maxFibersPerWorker' => 0]] as $arguments) {
+            try {
+                new WorkerPool(new LoopDriver(), ...$arguments);
+                self::fail((string) array_key_first($arguments));
+            } catch (InvalidConfigurationException $e) {
+                self::assertSame(3002, $e->getCode());
+            }
+        }
+    }
+
+    public function testATaskGoesToTheLeastLoadedWorker(): void
+    {
+        $loop = new LoopDriver();
+        $pool = new WorkerPool($loop, workerCount: 2, maxFibersPerWorker: 1);
+
+        $pool->submit(static fn(): string => 'a'); // worker-0
+        $pool->submit(static fn(): string => 'b'); // worker-1, as worker-0 has a fiber in flight
+        self::assertSame(0, $pool->backlogSize, 'each worker took one');
+
+        $pool->submit(static fn(): string => 'c');
+        self::assertSame(1, $pool->backlogSize, 'both busy: the third waits');
+        $loop->run();
+
+        self::assertSame([3, 0], [$pool->totalCompleted, $pool->backlogSize]);
+    }
+
+    public function testDefaultsAreFourWorkersOfSixteenFibers(): void
+    {
+        $loop = new LoopDriver();
+        self::assertSame(4, (new WorkerPool($loop))->workerCount);
+
+        $pool = new WorkerPool($loop, workerCount: 1);
+        for ($i = 0; $i < 16; ++$i) {
+            $pool->submit(static fn(): int => $i);
+        }
+        self::assertSame(0, $pool->backlogSize, 'sixteen fibers in flight');
+        $pool->submit(static fn(): string => 'seventeenth');
+        self::assertSame(1, $pool->backlogSize);
+        $loop->run();
+
+        self::assertSame(17, $pool->totalCompleted);
+    }
+
+    public function testASubmissionRefusedAfterShutdownIsNotCounted(): void
+    {
+        $pool = new WorkerPool(new LoopDriver());
+        $pool->shutdown();
+
+        try {
+            $pool->submit(static fn(): null => null);
+            self::fail('refused');
+        } catch (WorkerMisuseException $e) {
+            self::assertSame(3032, $e->getCode());
+        }
+
+        self::assertSame(0, $pool->totalSubmitted);
+    }
+
+    public function testAFailedTaskAlsoLetsTheBacklogIn(): void
+    {
+        $loop = new LoopDriver();
+        $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1);
+
+        $pool->submit(static fn(): never => throw new \RuntimeException('failed'))->catch(static fn(): null => null);
+        $waiting = $pool->submit(static fn(): string => 'ran after the failure');
+        self::assertSame(1, $pool->backlogSize);
+        $loop->run();
+
+        self::assertSame('ran after the failure', $waiting->wait());
+        self::assertSame([1, 1], [$pool->totalCompleted, $pool->totalFailed]);
+    }
+
+    public function testTheLatencyIsTheTaskDurationInMilliseconds(): void
+    {
+        $loop = new LoopDriver();
+        $metrics = new InMemoryMetricsCollector();
+        $pool = new WorkerPool($loop, workerCount: 1, metrics: $metrics);
+
+        $pool->submit(static fn() => usleep(20_000));
+        $loop->run();
+
+        $latency = $metrics->tracker('async.worker.task')?->average() ?? 0.0;
+        self::assertGreaterThanOrEqual(15.0, $latency);
+        self::assertLessThan(1_000.0, $latency);
     }
 }

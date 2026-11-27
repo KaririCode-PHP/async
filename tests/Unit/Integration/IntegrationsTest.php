@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Async\Tests\Unit\Integration;
+
+use KaririCode\Async\Integration\ArfaAsyncProcessor;
+use KaririCode\Async\Integration\CacheIntegration;
+use KaririCode\Async\Integration\EventDispatchBridge;
+use KaririCode\Async\Tests\Fixture\ArrayCache;
+use KaririCode\Async\Tests\Fixture\RecordingDispatcher;
+use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(CacheIntegration::class)]
+#[CoversClass(EventDispatchBridge::class)]
+#[CoversClass(ArfaAsyncProcessor::class)]
+final class IntegrationsTest extends TestCase
+{
+    public function testCacheCallsRunOnALaterTickAndSettleWithTheirResults(): void
+    {
+        $loop = new LoopDriver();
+        $cache = new ArrayCache();
+        $async = new CacheIntegration($cache, $loop);
+
+        $stored = $async->storeAsync('rate', 4.2, 60);
+        $read = $async->getAsync('rate');
+        $missing = $async->getAsync('nothing', 'default');
+        self::assertSame([], $cache->calls, 'nothing runs before the loop');
+
+        $loop->run();
+
+        self::assertTrue($stored->wait());
+        self::assertSame(4.2, $read->wait());
+        self::assertSame('default', $missing->wait());
+        self::assertTrue($async->deleteAsync('rate')->wait());
+        self::assertSame(['set rate ttl=60', 'get rate', 'get nothing', 'delete rate'], $cache->calls);
+    }
+
+    public function testRememberComputesOnlyOnAMissAndStoresTheValue(): void
+    {
+        $loop = new LoopDriver();
+        $cache = new ArrayCache();
+        $async = new CacheIntegration($cache, $loop);
+        $computed = 0;
+        $compute = static function () use (&$computed): string {
+            ++$computed;
+
+            return 'fresh';
+        };
+
+        $first = $async->remember('k', $compute, 30);
+        $loop->run();
+        $second = $async->remember('k', $compute, 30);
+        $loop->run();
+
+        self::assertSame(['fresh', 'fresh'], [$first->wait(), $second->wait()]);
+        self::assertSame(1, $computed);
+        self::assertSame(['get k', 'set k ttl=30', 'get k'], $cache->calls);
+    }
+
+    public function testACacheFailureRejectsThePromise(): void
+    {
+        $loop = new LoopDriver();
+        $cache = new ArrayCache();
+        $cache->failure = new \RuntimeException('cache down');
+        $async = new CacheIntegration($cache, $loop);
+        $outcomes = [];
+
+        foreach ([$async->getAsync('a'), $async->storeAsync('a', 1), $async->deleteAsync('a'), $async->remember('a', static fn(): int => 1)] as $promise) {
+            $promise->catch(static function (\Throwable $e) use (&$outcomes): void {
+                $outcomes[] = $e->getMessage();
+            });
+        }
+        $loop->run();
+
+        self::assertSame(['cache down', 'cache down', 'cache down', 'cache down'], $outcomes);
+    }
+
+    public function testAnEventIsDispatchedOnALaterTick(): void
+    {
+        $loop = new LoopDriver();
+        $dispatcher = new RecordingDispatcher();
+        $event = new \stdClass();
+
+        $promise = (new EventDispatchBridge($dispatcher, $loop))->dispatchAsync($event);
+        self::assertSame([], $dispatcher->dispatched);
+        $loop->run();
+
+        self::assertSame($event, $promise->wait());
+        self::assertSame([$event], $dispatcher->dispatched);
+    }
+
+    public function testAFailingListenerRejectsTheDispatch(): void
+    {
+        $loop = new LoopDriver();
+        $dispatcher = new RecordingDispatcher();
+        $dispatcher->failure = new \LogicException('listener failed');
+        $promise = (new EventDispatchBridge($dispatcher, $loop))->dispatchAsync(new \stdClass());
+        $loop->run();
+
+        $this->expectExceptionMessage('listener failed');
+        $promise->wait();
+    }
+
+    public function testSequentialStepsPassTheirOutputOnAndAFailureSkipsTheRest(): void
+    {
+        $loop = new LoopDriver();
+        $processor = new ArfaAsyncProcessor($loop);
+        $ran = [];
+
+        $doubled = $processor->executeSequential(3, [
+            static fn(int $value): int => $value + 1,
+            static fn(int $value): int => $value * 2,
+        ]);
+        $failed = $processor->executeSequential(1, [
+            static fn(): never => throw new \RuntimeException('step 1'),
+            static function () use (&$ran): void {
+                $ran[] = 'step 2';
+            },
+        ]);
+        $loop->run();
+
+        self::assertSame(8, $doubled->wait());
+        self::assertSame([], $ran, 'the step after a failure does not run');
+        $this->expectExceptionMessage('step 1');
+        $failed->wait();
+    }
+
+    public function testParallelStepsShareTheInputAndKeepTheirOrder(): void
+    {
+        $loop = new LoopDriver();
+        $processor = new ArfaAsyncProcessor($loop);
+
+        $results = $processor->executeParallel(10, [
+            static fn(int $value): int => $value + 1,
+            static fn(int $value): int => $value * 3,
+        ]);
+        $wrapped = $processor->wrapStep(static fn(): string => 'wrapped');
+        $wrappedFailure = $processor->wrapStep(static fn(): never => throw new \RuntimeException('wrapped failure'));
+        $parallelFailure = $processor->executeParallel(0, [static fn(): never => throw new \RuntimeException('parallel failure')]);
+        $loop->run();
+
+        self::assertSame([11, 30], $results->wait());
+        self::assertSame('wrapped', $wrapped->wait());
+
+        foreach (['wrapped failure' => $wrappedFailure, 'parallel failure' => $parallelFailure] as $message => $promise) {
+            try {
+                $promise->wait();
+                self::fail($message);
+            } catch (\RuntimeException $e) {
+                self::assertSame($message, $e->getMessage());
+            }
+        }
+    }
+}

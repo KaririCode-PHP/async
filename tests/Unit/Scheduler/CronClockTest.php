@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Tests\Unit\Scheduler;
 
+use KaririCode\Async\Scheduler\CronExpression;
 use KaririCode\Async\Scheduler\CronScheduler;
 use KaririCode\Async\Tests\Fixture\ManualClock;
 use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 /** Spec V4.3.3 §19.2: the cron reads an injected clock, so a schedule is testable at any minute. */
+#[CoversClass(CronScheduler::class)]
+#[CoversClass(CronExpression::class)]
 final class CronClockTest extends TestCase
 {
     public function testExpressionsMatchTheInjectedClockNotTheWallClock(): void

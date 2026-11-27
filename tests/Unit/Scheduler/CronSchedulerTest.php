@@ -4,157 +4,171 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Tests\Unit\Scheduler;
 
-use KaririCode\Async\Exception\TaskException;
+use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Scheduler\CronExpression;
 use KaririCode\Async\Scheduler\CronScheduler;
-use KaririCode\EventLoop\Contract\EventLoop;
+use KaririCode\Async\Tests\Fixture\ManualClock;
+use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(CronScheduler::class)]
+#[CoversClass(CronExpression::class)]
+#[CoversClass(InvalidConfigurationException::class)]
 final class CronSchedulerTest extends TestCase
 {
-    private EventLoop $loop;
-
-    protected function setUp(): void
+    public function testRegisteringReturnsADescriptorAndAnInvalidExpressionIsRefused(): void
     {
-        $this->loop = $this->createMock(EventLoop::class);
-        $this->loop->method('repeat')->willReturn('timer-1');
-        $this->loop->method('cancel');
-        $this->loop->method('defer')->willReturnCallback(function (callable $cb): string {
-            $cb();
+        $cron = new CronScheduler(new LoopDriver());
 
-            return 'cb-1';
+        self::assertSame('cron-1', $cron->register('*/5 * * * *', static fn(): null => null)->id);
+        self::assertSame('cron-2', $cron->register('0 * * * *', static fn(): null => null)->id);
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionCode(3040);
+        $cron->register('61 * * * *', static fn(): null => null);
+    }
+
+    public function testATaskRunsOnceInAMatchingMinuteAndNotInOthers(): void
+    {
+        $clock = new ManualClock('2026-11-27 12:29:58+00:00');
+        $loop = new LoopDriver();
+        $cron = new CronScheduler($loop, pollIntervalSeconds: 0.005, clock: $clock);
+        $runs = [];
+        $cron->register('30 12 * * *', static function () use (&$runs, $clock): void {
+            $runs[] = $clock->now()->format('H:i:s');
         });
-    }
-
-    public function testRegisterValidExpression(): void
-    {
-        $cron = new CronScheduler($this->loop);
-
-        $descriptor = $cron->register('*/5 * * * *', fn() => null);
-
-        $this->assertStringStartsWith('cron-', $descriptor->id);
-    }
-
-    public function testRegisterInvalidExpressionThrows(): void
-    {
-        $cron = new CronScheduler($this->loop);
-
-        $this->expectException(TaskException::class);
-        $cron->register('invalid', fn() => null);
-    }
-
-    public function testRegisterTooFewFieldsThrows(): void
-    {
-        $cron = new CronScheduler($this->loop);
-
-        $this->expectException(TaskException::class);
-        $cron->register('* * *', fn() => null);
-    }
-
-    public function testRegisterTooManyFieldsThrows(): void
-    {
-        $cron = new CronScheduler($this->loop);
-
-        $this->expectException(TaskException::class);
-        $cron->register('* * * * * *', fn() => null);
-    }
-
-    public function testUnregisterRemovesJob(): void
-    {
-        $cron = new CronScheduler($this->loop);
-
-        $descriptor = $cron->register('0 * * * *', fn() => null);
-        $cron->unregister($descriptor);
-
-        // No assertion needed — just ensure no error
-        $this->assertTrue(true);
-    }
-
-    public function testStartAndStop(): void
-    {
-        $cron = new CronScheduler($this->loop);
 
         $cron->start();
-        $cron->stop();
+        $loop->delay(0.03, static fn() => $clock->advance(2.0)); // 12:30:00
+        $loop->delay(0.06, static fn() => $clock->advance(30.0)); // 12:30:30, the same minute
+        $loop->delay(0.09, static fn() => $clock->advance(60.0)); // 12:31:30
+        $loop->delay(0.12, static fn() => $cron->stop());
+        $loop->run();
 
-        // Double stop is safe
-        $cron->stop();
-        $this->assertTrue(true);
+        self::assertSame(['12:30:00'], $runs);
     }
 
-    public function testDoubleStartIsIdempotent(): void
+    public function testTheSameMinuteOnTheNextDayRunsAgain(): void
     {
-        $repeatCount = 0;
-        $loop = $this->createMock(EventLoop::class);
-        $loop->method('repeat')->willReturnCallback(function () use (&$repeatCount): string {
-            ++$repeatCount;
-
-            return 'timer-' . $repeatCount;
+        $clock = new ManualClock('2026-11-27 12:30:00+00:00');
+        $loop = new LoopDriver();
+        $cron = new CronScheduler($loop, pollIntervalSeconds: 0.005, clock: $clock);
+        $runs = 0;
+        $cron->register('30 12 * * *', static function () use (&$runs): void {
+            ++$runs;
         });
-        $loop->method('cancel');
 
+        $cron->start();
+        $loop->delay(0.03, static fn() => $clock->advance(86_400.0));
+        $loop->delay(0.06, static fn() => $cron->stop());
+        $loop->run();
+
+        self::assertSame(2, $runs, 'deduplicated by minute since the epoch, not by minute of the day');
+    }
+
+    public function testExpressionsAreReadInUtc(): void
+    {
+        $clock = new ManualClock('2026-11-27 09:30:00-03:00'); // 12:30 UTC
+        $loop = new LoopDriver();
+        $cron = new CronScheduler($loop, pollIntervalSeconds: 0.005, clock: $clock);
+        $runs = [];
+        $cron->register('30 12 * * *', static function () use (&$runs): void {
+            $runs[] = 'utc';
+        });
+        $cron->register('30 9 * * *', static function () use (&$runs): void {
+            $runs[] = 'local';
+        });
+
+        $cron->start();
+        $loop->delay(0.03, static fn() => $cron->stop());
+        $loop->run();
+
+        self::assertSame(['utc'], $runs);
+    }
+
+    public function testAnUnregisteredTaskNoLongerRuns(): void
+    {
+        $clock = new ManualClock('2026-11-27 12:30:00+00:00');
+        $loop = new LoopDriver();
+        $cron = new CronScheduler($loop, pollIntervalSeconds: 0.005, clock: $clock);
+        $runs = [];
+        $kept = static function () use (&$runs): void {
+            $runs[] = 'kept';
+        };
+        $dropped = $cron->register('* * * * *', static function () use (&$runs): void {
+            $runs[] = 'dropped';
+        });
+        $cron->register('* * * * *', $kept);
+        $cron->unregister($dropped);
+
+        $cron->start();
+        $loop->delay(0.03, static fn() => $cron->stop());
+        $loop->run();
+
+        self::assertSame(['kept'], $runs);
+    }
+
+    public function testStartTwiceRegistersOneTimerAndStopEndsIt(): void
+    {
+        $loop = new LoopDriver();
         $cron = new CronScheduler($loop);
+
         $cron->start();
-        $cron->start(); // Should not register second timer
+        $cron->start();
+        self::assertSame(1, $loop->activeTimerCount);
 
-        $this->assertSame(1, $repeatCount);
+        $cron->stop();
+        $cron->stop();
+        self::assertSame(0, $loop->activeTimerCount);
     }
 
-    // ── Cron expression matching (unit tests via reflection) ──────
-
-    public function testWildcardMatchesAll(): void
+    /** @return iterable<string, array{float}> */
+    public static function invalidPollIntervals(): iterable
     {
-        $this->assertTrue($this->fieldMatches('*', 0, 0, 59));
-        $this->assertTrue($this->fieldMatches('*', 30, 0, 59));
-        $this->assertTrue($this->fieldMatches('*', 59, 0, 59));
+        yield 'zero' => [0.0];
+        yield 'negative' => [-1.0];
+        yield 'more than a minute: minutes would be skipped' => [61.0];
+        yield 'NAN' => [\NAN];
     }
 
-    public function testExactMatch(): void
+    #[DataProvider('invalidPollIntervals')]
+    public function testThePollIntervalIsAboveZeroAndAtMostAMinute(float $seconds): void
     {
-        $this->assertTrue($this->fieldMatches('15', 15, 0, 59));
-        $this->assertFalse($this->fieldMatches('15', 16, 0, 59));
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionCode(3002);
+
+        new CronScheduler(new LoopDriver(), pollIntervalSeconds: $seconds);
     }
 
-    public function testListMatch(): void
+    public function testAPollIntervalOfExactlyAMinuteIsAccepted(): void
     {
-        $this->assertTrue($this->fieldMatches('1,5,10', 5, 0, 59));
-        $this->assertFalse($this->fieldMatches('1,5,10', 6, 0, 59));
+        $loop = new LoopDriver();
+        $cron = new CronScheduler($loop, pollIntervalSeconds: 60.0);
+        $cron->start();
+        $cron->stop();
+        $loop->run();
+
+        $this->expectNotToPerformAssertions();
     }
 
-    public function testRangeMatch(): void
+    public function testConsecutiveMinutesEachRun(): void
     {
-        $this->assertTrue($this->fieldMatches('5-10', 5, 0, 59));
-        $this->assertTrue($this->fieldMatches('5-10', 7, 0, 59));
-        $this->assertTrue($this->fieldMatches('5-10', 10, 0, 59));
-        $this->assertFalse($this->fieldMatches('5-10', 4, 0, 59));
-        $this->assertFalse($this->fieldMatches('5-10', 11, 0, 59));
-    }
+        // 2026-11-28 00:43 UTC is 1_795_826_580 s, a multiple of 61: one 61-second bucket would hold both minutes
+        $clock = new ManualClock('2026-11-28 00:43:00+00:00');
+        $loop = new LoopDriver();
+        $cron = new CronScheduler($loop, pollIntervalSeconds: 0.005, clock: $clock);
+        $runs = [];
+        $cron->register('* * * * *', static function () use (&$runs, $clock): void {
+            $runs[] = $clock->now()->format('H:i');
+        });
 
-    public function testStepFromWildcard(): void
-    {
-        $this->assertTrue($this->fieldMatches('*/15', 0, 0, 59));
-        $this->assertTrue($this->fieldMatches('*/15', 15, 0, 59));
-        $this->assertTrue($this->fieldMatches('*/15', 30, 0, 59));
-        $this->assertTrue($this->fieldMatches('*/15', 45, 0, 59));
-        $this->assertFalse($this->fieldMatches('*/15', 10, 0, 59));
-    }
+        $cron->start();
+        $loop->delay(0.03, static fn() => $clock->advance(60.0));
+        $loop->delay(0.06, static fn() => $cron->stop());
+        $loop->run();
 
-    public function testStepFromRange(): void
-    {
-        $this->assertTrue($this->fieldMatches('1-10/3', 1, 0, 59));
-        $this->assertTrue($this->fieldMatches('1-10/3', 4, 0, 59));
-        $this->assertTrue($this->fieldMatches('1-10/3', 7, 0, 59));
-        $this->assertTrue($this->fieldMatches('1-10/3', 10, 0, 59));
-        $this->assertFalse($this->fieldMatches('1-10/3', 2, 0, 59));
-        $this->assertFalse($this->fieldMatches('1-10/3', 11, 0, 59));
-    }
-
-    // ── Helper to test private fieldMatches via reflection ────────
-
-    private function fieldMatches(string $field, int $value, int $min, int $max): bool
-    {
-        $cron = new CronScheduler($this->loop);
-        $method = new \ReflectionMethod($cron, 'fieldMatches');
-
-        return $method->invoke($cron, $field, $value, $min, $max);
+        self::assertSame(['00:43', '00:44'], $runs);
     }
 }

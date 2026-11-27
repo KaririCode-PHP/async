@@ -7,8 +7,12 @@ namespace KaririCode\Async\Tests\Unit\Enum;
 use KaririCode\Async\Enum\PromiseState;
 use KaririCode\Async\Enum\TaskPriority;
 use KaririCode\Async\Enum\WorkerStatus;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(PromiseState::class)]
+#[CoversClass(TaskPriority::class)]
+#[CoversClass(WorkerStatus::class)]
 final class EnumTest extends TestCase
 {
     // ── PromiseState ──────────────────────────────────────────────
@@ -53,7 +57,6 @@ final class EnumTest extends TestCase
         $this->assertTrue(WorkerStatus::Idle->isActive());
         $this->assertTrue(WorkerStatus::Running->isActive());
         $this->assertFalse(WorkerStatus::Stopped->isActive());
-        $this->assertFalse(WorkerStatus::Failed->isActive());
     }
 
     public function testWorkerStatusValues(): void
@@ -61,6 +64,5 @@ final class EnumTest extends TestCase
         $this->assertSame('idle', WorkerStatus::Idle->value);
         $this->assertSame('running', WorkerStatus::Running->value);
         $this->assertSame('stopped', WorkerStatus::Stopped->value);
-        $this->assertSame('failed', WorkerStatus::Failed->value);
     }
 }

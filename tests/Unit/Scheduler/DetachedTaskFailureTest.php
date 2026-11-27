@@ -8,15 +8,18 @@ use KaririCode\Async\Scheduler\CronScheduler;
 use KaririCode\Async\Scheduler\TaskScheduler;
 use KaririCode\Async\ValueObject\TaskDescriptor;
 use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(TaskScheduler::class)]
+#[CoversClass(CronScheduler::class)]
 final class DetachedTaskFailureTest extends TestCase
 {
     public function testDelayedTaskFailureReachesTheLoopErrorHandler(): void
     {
         $loop = new LoopDriver();
         $errors = [];
-        $loop->setErrorHandler(static function (\Throwable $e) use (&$errors): void {
+        $loop->handleErrorsWith(static function (\Throwable $e) use (&$errors): void {
             $errors[] = $e->getMessage();
         });
 
@@ -31,14 +34,17 @@ final class DetachedTaskFailureTest extends TestCase
         $loop = new LoopDriver();
         $scheduler = new TaskScheduler($loop);
         $failures = 0;
-        $descriptor = null;
-        $loop->setErrorHandler(static function () use (&$failures, &$descriptor, $scheduler): void {
-            if (++$failures === 3 && $descriptor instanceof TaskDescriptor) {
-                $scheduler->cancel($descriptor);
+        /** @var \SplObjectStorage<TaskDescriptor, null> $descriptors */
+        $descriptors = new \SplObjectStorage();
+        $loop->handleErrorsWith(static function () use (&$failures, $descriptors, $scheduler): void {
+            if (++$failures === 3) {
+                foreach ($descriptors as $descriptor) {
+                    $scheduler->cancel($descriptor);
+                }
             }
         });
 
-        $descriptor = $scheduler->every(static fn() => throw new \RuntimeException('tick failed'), 0.001);
+        $descriptors->attach($scheduler->every(static fn() => throw new \RuntimeException('tick failed'), 0.001));
         $loop->run();
 
         self::assertSame(3, $failures);
@@ -48,7 +54,7 @@ final class DetachedTaskFailureTest extends TestCase
     {
         $loop = new LoopDriver();
         $loopErrors = 0;
-        $loop->setErrorHandler(static function () use (&$loopErrors): void {
+        $loop->handleErrorsWith(static function () use (&$loopErrors): void {
             ++$loopErrors;
         });
         $reported = [];
@@ -78,7 +84,7 @@ final class DetachedTaskFailureTest extends TestCase
         $loop = new LoopDriver();
         $cron = new CronScheduler($loop, pollIntervalSeconds: 0.001);
         $errors = [];
-        $loop->setErrorHandler(static function (\Throwable $e) use (&$errors, $cron): void {
+        $loop->handleErrorsWith(static function (\Throwable $e) use (&$errors, $cron): void {
             $errors[] = $e->getMessage();
             $cron->stop();
         });

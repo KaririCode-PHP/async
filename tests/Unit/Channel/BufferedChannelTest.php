@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace KaririCode\Async\Tests\Unit\Channel;
 
 use KaririCode\Async\Channel\BufferedChannel;
-use KaririCode\Async\Exception\ChannelException;
+use KaririCode\Async\Exception\ChannelMisuseException;
+use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\EventLoop\Contract\EventLoop;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(BufferedChannel::class)]
+#[CoversClass(ChannelMisuseException::class)]
+#[CoversClass(InvalidConfigurationException::class)]
 final class BufferedChannelTest extends TestCase
 {
     private EventLoop $loop;
@@ -25,7 +30,7 @@ final class BufferedChannelTest extends TestCase
 
     public function testInvalidCapacityThrows(): void
     {
-        $this->expectException(ChannelException::class);
+        $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionCode(3024);
         new BufferedChannel($this->loop, 0);
     }
@@ -68,7 +73,7 @@ final class BufferedChannelTest extends TestCase
         $channel = new BufferedChannel($this->loop, 2);
         $channel->close();
 
-        $this->expectException(ChannelException::class);
+        $this->expectException(ChannelMisuseException::class);
         $channel->send('nope');
     }
 

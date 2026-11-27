@@ -6,11 +6,16 @@ namespace KaririCode\Async\Tests\Unit\Worker;
 
 use KaririCode\Async\Enum\PromiseState;
 use KaririCode\Async\Enum\WorkerStatus;
-use KaririCode\Async\Exception\WorkerException;
+use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\WorkerCapacityException;
+use KaririCode\Async\Exception\WorkerMisuseException;
 use KaririCode\Async\Worker\FiberWorker;
 use KaririCode\EventLoop\Contract\EventLoop;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(FiberWorker::class)]
+#[CoversClass(WorkerMisuseException::class)]
 final class FiberWorkerTest extends TestCase
 {
     private EventLoop $loop;
@@ -62,7 +67,7 @@ final class FiberWorkerTest extends TestCase
         $worker->stop();
 
         $this->assertSame(WorkerStatus::Stopped, $worker->status);
-        $this->expectException(WorkerException::class);
+        $this->expectException(WorkerMisuseException::class);
         $worker->submit(fn() => 'nope');
     }
 
@@ -76,5 +81,81 @@ final class FiberWorkerTest extends TestCase
         // Both completed synchronously via mock defer
         $this->assertSame(0, $worker->activeFibers);
         $this->assertSame(WorkerStatus::Idle, $worker->status);
+    }
+
+    public function testAConcurrencyBelowOneIsRefused(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionCode(3002);
+
+        new FiberWorker('w', $this->loop, 0);
+    }
+
+    public function testTheWorkerIsIdleOnlyOnceItsLastFiberEnds(): void
+    {
+        $worker = new FiberWorker('w', $this->loop);
+        $parked = [];
+        $park = static function () use (&$parked): string {
+            $parked[] = \Fiber::getCurrent() ?? throw new \LogicException('runs in a fiber');
+            \Fiber::suspend();
+
+            return 'done';
+        };
+
+        $worker->submit($park);
+        $worker->submit($park);
+        self::assertSame([2, WorkerStatus::Running], [$worker->activeFibers, $worker->status]);
+        $parked[0]->resume();
+        self::assertSame([1, WorkerStatus::Running], [$worker->activeFibers, $worker->status], 'one fiber still in flight');
+        $parked[1]->resume();
+
+        self::assertSame([0, WorkerStatus::Idle], [$worker->activeFibers, $worker->status]);
+    }
+
+    public function testAWorkerStoppedWhileBusyStaysStopped(): void
+    {
+        $worker = new FiberWorker('w', $this->loop);
+        $parked = null;
+        $worker->submit(static function () use (&$parked): void {
+            $parked = \Fiber::getCurrent() ?? throw new \LogicException('runs in a fiber');
+            \Fiber::suspend();
+        });
+
+        $worker->stop();
+        self::assertInstanceOf(\Fiber::class, $parked);
+        $parked->resume();
+
+        self::assertSame([0, WorkerStatus::Stopped], [$worker->activeFibers, $worker->status]);
+    }
+
+    public function testSixteenFibersByDefault(): void
+    {
+        $worker = new FiberWorker('w', $this->loop);
+        $parked = [];
+
+        for ($i = 0; $i < 16; ++$i) {
+            $worker->submit(static function () use (&$parked): void {
+                $parked[] = \Fiber::getCurrent();
+                \Fiber::suspend();
+            });
+        }
+
+        $this->expectException(WorkerCapacityException::class);
+        $this->expectExceptionCode(3030);
+        $worker->submit(static fn(): null => null);
+    }
+
+    public function testAFiberNothingCanResumeGivesItsSlotBackWhenDestroyed(): void
+    {
+        $worker = new FiberWorker('w', $this->loop, 1);
+
+        // Nothing keeps the fiber once it suspends: PHP destroys it and runs its finally blocks
+        $promise = $worker->submit(static function (): void {
+            \Fiber::suspend();
+        });
+
+        self::assertSame([0, WorkerStatus::Idle], [$worker->activeFibers, $worker->status]);
+        self::assertSame(PromiseState::Pending, $promise->state, 'its promise never settles');
+        self::assertSame('free again', $worker->submit(static fn(): string => 'free again')->wait());
     }
 }

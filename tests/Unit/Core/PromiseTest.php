@@ -6,9 +6,12 @@ namespace KaririCode\Async\Tests\Unit\Core;
 
 use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Enum\PromiseState;
-use KaririCode\Async\Exception\PromiseException;
+use KaririCode\Async\Exception\PromiseMisuseException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(Promise::class)]
+#[CoversClass(PromiseMisuseException::class)]
 final class PromiseTest extends TestCase
 {
     // ── Settlement ────────────────────────────────────────────────
@@ -83,8 +86,8 @@ final class PromiseTest extends TestCase
 
         try {
             $promise->wait();
-            $this->fail('Expected PromiseException');
-        } catch (PromiseException $e) {
+            $this->fail('Expected PromiseMisuseException');
+        } catch (PromiseMisuseException $e) {
             $this->assertSame(3012, $e->getCode());
         }
     }
@@ -118,14 +121,16 @@ final class PromiseTest extends TestCase
 
     public function testThenReturnsNewPromise(): void
     {
+        /** @var Promise<int> $promise */
         $promise = new Promise();
-        $chained = $promise->then(fn($v) => $v * 2);
+        $chained = $promise->then(fn(int $v) => $v * 2);
 
         $this->assertNotSame($promise, $chained);
     }
 
     public function testThenChainsOnFulfillment(): void
     {
+        /** @var Promise<int> $promise */
         $promise = new Promise();
         $chained = $promise->then(fn(int $v) => $v * 2);
 
@@ -146,8 +151,9 @@ final class PromiseTest extends TestCase
 
     public function testThenPropagatesFulfillmentWhenNoHandler(): void
     {
+        /** @var Promise<string> $promise */
         $promise = new Promise();
-        $chained = $promise->then(); // no handlers
+        $chained = $promise->then(null, static fn(\Throwable $e): string => 'unused'); // no fulfilment handler
 
         $promise->resolve('passthrough');
 
@@ -156,8 +162,9 @@ final class PromiseTest extends TestCase
 
     public function testThenPropagatesRejectionWhenNoHandler(): void
     {
+        /** @var Promise<string> $promise */
         $promise = new Promise();
-        $chained = $promise->then(); // no handlers
+        $chained = $promise->then(static fn(string $v): string => $v); // no rejection handler
 
         $promise->reject(new \RuntimeException('passthrough'));
 
@@ -166,6 +173,7 @@ final class PromiseTest extends TestCase
 
     public function testMultipleThenChains(): void
     {
+        /** @var Promise<int> $promise */
         $promise = new Promise();
         $result = $promise
             ->then(fn(int $v) => $v + 1)
@@ -305,8 +313,8 @@ final class PromiseTest extends TestCase
 
         try {
             $promise->wait();
-            self::fail('Expected PromiseException.');
-        } catch (\KaririCode\Async\Exception\PromiseException $exception) {
+            self::fail('Expected PromiseMisuseException.');
+        } catch (PromiseMisuseException $exception) {
             self::assertSame(3015, $exception->getCode());
             self::assertLessThan(100_000_000, hrtime(true) - $started, 'no spinning before the failure');
         }

@@ -8,13 +8,17 @@ use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Core\PromiseAggregator;
 use KaririCode\Async\Coroutine\AsyncRunner;
-use KaririCode\Async\Enum\PromiseState;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 /**
  * End-to-end integration tests exercising multiple subsystems together
  * without an EventLoop (synchronous fallback mode).
  */
+#[CoversClass(AsyncRunner::class)]
+#[CoversClass(Promise::class)]
+#[CoversClass(PromiseAggregator::class)]
+#[CoversClass(Deferred::class)]
 final class AsyncFlowTest extends TestCase
 {
     // ── Promise chains + Aggregator ───────────────────────────────
@@ -38,6 +42,8 @@ final class AsyncFlowTest extends TestCase
         $promise = AsyncRunner::run(function () {
             $a = yield Promise::resolved(5)->then(fn(int $v) => $v + 1);
             $b = yield Promise::resolved(10)->then(fn(int $v) => $v + 2);
+            self::assertIsInt($a);
+            self::assertIsInt($b);
 
             return $a + $b; // 6 + 12 = 18
         });
@@ -77,8 +83,7 @@ final class AsyncFlowTest extends TestCase
 
         $results = $aggregator->allSettled([$d1->promise, $d2->promise])->wait();
 
-        $this->assertSame('fulfilled', $results[0]['status']);
-        $this->assertSame('success', $results[0]['value']);
+        $this->assertSame(['status' => 'fulfilled', 'value' => 'success'], $results[0]);
         $this->assertSame('rejected', $results[1]['status']);
     }
 
@@ -95,16 +100,17 @@ final class AsyncFlowTest extends TestCase
                 Promise::resolved('gamma'),
             ]);
 
-            return implode(',', $results);
+            return $results;
         });
 
-        $this->assertSame('alpha,beta,gamma', $promise->wait());
+        $this->assertSame(['alpha', 'beta', 'gamma'], $promise->wait());
     }
 
     public function testNestedCoroutines(): void
     {
         $inner = fn() => AsyncRunner::run(function () {
             $x = yield Promise::resolved(7);
+            self::assertIsInt($x);
 
             return $x * 3;
         });
@@ -112,6 +118,8 @@ final class AsyncFlowTest extends TestCase
         $outer = AsyncRunner::run(function () use ($inner) {
             $a = yield $inner();
             $b = yield Promise::resolved(2);
+            self::assertIsInt($a);
+            self::assertIsInt($b);
 
             return $a + $b; // 21 + 2 = 23
         });
@@ -146,7 +154,9 @@ final class AsyncFlowTest extends TestCase
                 Promise::resolved('slow'),
             ]);
 
-            return "winner: {$winner}";
+            self::assertIsString($winner);
+
+            return 'winner: ' . $winner;
         });
 
         $this->assertSame('winner: fast', $promise->wait());

@@ -6,8 +6,10 @@ namespace KaririCode\Async\Tests\Unit\Core;
 
 use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Core\PromiseInspector;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(PromiseInspector::class)]
 final class PromiseInspectorTest extends TestCase
 {
     public function testIsPending(): void

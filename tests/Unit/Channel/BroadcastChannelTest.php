@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace KaririCode\Async\Tests\Unit\Channel;
 
 use KaririCode\Async\Channel\BroadcastChannel;
-use KaririCode\Async\Exception\ChannelException;
+use KaririCode\Async\Channel\BufferedChannel;
+use KaririCode\Async\Exception\ChannelMisuseException;
 use KaririCode\EventLoop\Contract\EventLoop;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(BroadcastChannel::class)]
+#[CoversClass(BufferedChannel::class)]
+#[CoversClass(ChannelMisuseException::class)]
 final class BroadcastChannelTest extends TestCase
 {
     private EventLoop $loop;
@@ -84,7 +89,7 @@ final class BroadcastChannelTest extends TestCase
         $broadcast = new BroadcastChannel($this->loop);
         $broadcast->close();
 
-        $this->expectException(ChannelException::class);
+        $this->expectException(ChannelMisuseException::class);
         $broadcast->send('nope');
     }
 
@@ -93,7 +98,49 @@ final class BroadcastChannelTest extends TestCase
         $broadcast = new BroadcastChannel($this->loop);
         $broadcast->close();
 
-        $this->expectException(ChannelException::class);
+        $this->expectException(ChannelMisuseException::class);
         $broadcast->subscribe();
+    }
+
+    public function testEachSubscriberGetsABufferOf64ByDefault(): void
+    {
+        self::assertSame(64, (new BroadcastChannel($this->loop))->subscribe()->capacity);
+        self::assertSame(3, (new BroadcastChannel($this->loop, subscriberBufferCapacity: 3))->subscribe()->capacity);
+    }
+
+    public function testUnsubscribingClosesTheChannelAndLeavesOthersAlone(): void
+    {
+        $broadcast = new BroadcastChannel($this->loop);
+        $leaving = $broadcast->subscribe();
+        $staying = $broadcast->subscribe();
+        $stranger = new BufferedChannel($this->loop, 1);
+
+        $broadcast->unsubscribe($leaving);
+        $broadcast->unsubscribe($stranger); // not a subscriber: nothing happens
+
+        self::assertTrue($leaving->isClosed());
+        self::assertFalse($staying->isClosed());
+        self::assertFalse($stranger->isClosed());
+        self::assertSame(1, $broadcast->subscriberCount);
+        self::assertSame(1, $broadcast->send('after'), 'only the remaining subscriber takes it');
+    }
+
+    public function testNullIsRefusedEvenWithoutSubscribers(): void
+    {
+        $this->expectException(ChannelMisuseException::class);
+        $this->expectExceptionCode(3022);
+
+        (new BroadcastChannel($this->loop))->send(null);
+    }
+
+    public function testAClosedSubscriberDoesNotStopTheOnesAfterIt(): void
+    {
+        $broadcast = new BroadcastChannel($this->loop);
+        $broadcast->subscribe()->close();
+        $live = $broadcast->subscribe();
+
+        self::assertSame(1, $broadcast->send('value'));
+        self::assertTrue($live->tryReceive($value));
+        self::assertSame('value', $value);
     }
 }

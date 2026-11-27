@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace KaririCode\Async\Tests\Unit\Core;
 
 use KaririCode\Async\Core\Deferred;
+use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Enum\PromiseState;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(Deferred::class)]
+#[CoversClass(Promise::class)]
 final class DeferredTest extends TestCase
 {
     public function testPromiseStartsPending(): void

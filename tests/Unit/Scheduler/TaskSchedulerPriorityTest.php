@@ -7,8 +7,10 @@ namespace KaririCode\Async\Tests\Unit\Scheduler;
 use KaririCode\Async\Enum\TaskPriority;
 use KaririCode\Async\Scheduler\TaskScheduler;
 use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(TaskScheduler::class)]
 final class TaskSchedulerPriorityTest extends TestCase
 {
     public function testTasksQueuedInOneTickRunByPriority(): void
