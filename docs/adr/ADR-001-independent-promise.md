@@ -1,59 +1,53 @@
-# ADR-001: Independent Promise/A+ Implementation
+# ADR-001 — Independent Promise/A+ Implementation
 
-## Status: Accepted
-## Date: 2026-03-01
+**Status:** Accepted (amended 2026-11-27)
+**Date:** 2026-03-01
 
 ## Context
 
-EventLoop V4.1 provides `Future<T>` / `Deferred<T>` for single-shot async
-results. The Async component requires full Promise/A+ semantics that go
-beyond single-shot resolution:
-
-1. **Chaining**: `then()` returns a new promise (spec §2.2), enabling
-   `f₁ ∘ f₂ ∘ ... ∘ fₙ` composition.
-2. **Aggregation**: `all()`, `race()`, `any()`, `allSettled()` combinators
-   require a uniform Promise type.
-3. **Thenable adoption** (spec §2.3.3): interop with third-party objects
-   that expose a `.then()` method.
-4. **Coroutine integration**: `yield Promise` inside a generator must
-   send back the resolved value — requires deep control over resolution.
-
-EventLoop's Future is designed as a low-level primitive: one resolve, one
-callback. Retrofitting A+ semantics would bloat EventLoop's contract and
-couple it to promise-specific concerns.
+The async stack needs promises with full Promises/A+ semantics: `then()`
+returning a new promise (§2.2), adoption of promises and thenables (§2.3),
+combinators over a uniform type, and coroutines that yield promises and get
+their values back. kariricode/eventloop is a loop, not a promise library:
+its 4.2 release removed the `Future`/`Deferred` it used to carry, and its
+contract stays limited to callbacks and suspensions.
 
 ## Decision
 
-Implement Promise/A+ as an independent class (`KaririCode\Async\Core\Promise`)
-that **uses** EventLoop internally but does not extend or compose Future.
-
-### Integration points with EventLoop
-
-| EventLoop method  | Usage in Promise                              |
-|-------------------|-----------------------------------------------|
-| `defer()`         | Handler dispatch on next tick (spec §2.2.4)   |
-| `createSuspension()` | Blocking `wait()` without busy-loop           |
-
-Promise does NOT call: `run()`, `stop()`, stream/signal methods, or any
-timer methods directly (those are used by Scheduler/AwaitHelper).
-
-### Sync fallback mode
-
-When `$loop === null`, handlers execute synchronously and `wait()` uses
-a deadline-guarded spin-wait. This enables testing without a running loop.
+- `Core\Promise` implements the `Contract\Promise` of this package on top of
+  the `EventLoop` contract only: `defer()` runs handlers (§2.2.4) and
+  `createSuspension()` makes `wait()` possible (ADR-006).
+- The resolution procedure: resolving with itself rejects with
+  `PromiseMisuseException` 3012; a promise or an object with a `then()`
+  method is adopted, its first settlement winning; any other value fulfils.
+  `resolve()` therefore takes `mixed`: the caller vouches for the value's
+  type, which PHP cannot check.
+- Without a loop, handlers run synchronously inside `resolve()`/`reject()`,
+  and `wait()` on a pending promise throws 3015 at once instead of spinning.
+- `Deferred` separates settling from consuming; `PromiseAggregator` combines
+  promises and keeps the input's keys and order in its results, whatever
+  order the promises settle in; `AsyncRunner` drives generators.
 
 ## Consequences
 
-### Positive
-- Full control over resolution procedure (§2.3) including thenable adoption
-- Clean separation: EventLoop = I/O multiplexing, Async = composition
-- Zero coupling to EventLoop internals — only the contract is used
-- Test mode works without event loop infrastructure
+- Handlers always run after the code that registered them, even on a
+  settled promise.
+- A rejection nobody handles is dropped silently; reporting unhandled
+  rejections is an open item.
+- Without a loop, a long chain or a generator that yields many times runs as
+  nested calls; a loop flattens it into ticks.
 
-### Negative
-- ~330 LoC for Promise class vs ~50 if wrapping Future
-- Two "promise-like" types in the ecosystem (Future + Promise)
+## Alternatives Considered
 
-### Mitigation
-- Future is internal to EventLoop adapters; Promise is the public API
-- Deferred pattern ensures only the creator can settle a Promise
+- **Build on the loop's `Future` (4.1 line).** Rejected: removed from
+  kariricode/eventloop 4.2, and it had single-shot semantics only.
+- **Spin-wait in `wait()` without a loop (4.0 and 4.1).** Rejected: nothing
+  can settle the promise while the spin runs.
+- **Sort the combinators' results by key (the 4.2 review).** Rejected: string
+  keys came back alphabetically, not in the order given.
+
+## References
+
+- Promises/A+; ECMAScript promise combinators.
+- ADR-006; kariricode/eventloop ADR-003.
+- https://promisesaplus.com/

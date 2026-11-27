@@ -1,28 +1,10 @@
-# KaririCode\Async
+# KaririCode Async
 
-> Part of the KaririCode Framework — ARFA 1.3, Spec V4.0 (conformance level 2).
+Promises, generator coroutines, channels, fiber workers and schedulers for
+PHP 8.4, on kariricode/eventloop. Everything runs on one thread and one
+loop: tasks interleave where a fiber waits, they do not run in parallel.
 
-Promises, generator coroutines, channels, fiber workers and schedulers on
-top of `kariricode/eventloop`.
-
-## Why KaririCode\Async
-
-- **Promises with asynchronous handlers** — `then()`, `catch()`, `finally()`
-  and a blocking `wait()`; `PromiseAggregator` provides `all()`, `race()`,
-  `any()` and `allSettled()`. Compliance notes: `docs/spec/SPEC-002`.
-- **Coroutines without callbacks** — `AsyncRunner::run()` drives a generator
-  that yields promises and receives their values.
-- **Channels** — buffered, unbuffered and broadcast channels that suspend
-  the calling fiber when they cannot proceed.
-- **Fibers that can block** — `FiberWorker` runs each task in its own
-  fiber, so tasks can wait on channels and loop suspensions while other tasks
-  run; `TaskScheduler` runs the tasks queued in a tick by priority;
-  `CronScheduler` runs tasks on cron expressions.
-
-### When not to use it
-
-If you already use AMPHP or ReactPHP promises, stay with them: this package
-builds on `kariricode/eventloop`, not on Revolt.
+[![CI](https://github.com/KaririCode-PHP/async/actions/workflows/ci.yml/badge.svg)](https://github.com/KaririCode-PHP/async/actions/workflows/ci.yml)
 
 ## Installation
 
@@ -30,202 +12,268 @@ builds on `kariricode/eventloop`, not on Revolt.
 composer require kariricode/async
 ```
 
-Requires `kariricode/eventloop` and `kariricode/async-primitives`. Optional:
-`psr/simple-cache` (`CacheIntegration`), `psr/event-dispatcher`
-(`EventDispatchBridge`), a circuit breaker (`CircuitBreakerBridge`).
+Requires PHP 8.4. Runtime dependencies: kariricode/eventloop,
+kariricode/async-primitives, kariricode/contract, kariricode/exception and
+psr/clock. Optional: psr/simple-cache for `CacheIntegration`,
+psr/event-dispatcher for `EventDispatchBridge`, and a
+`ManualCircuitBreaker` (kariricode/contract) for `CircuitBreakerBridge`.
 
-## Quick Start
+## Quick start
 
 ```php
-use KaririCode\Async\Coroutine\AsyncRunner;
 use KaririCode\Async\Core\Promise;
-use KaririCode\EventLoop\LoopDriver;
+use KaririCode\Async\Coroutine\AsyncRunner;
+use KaririCode\EventLoop\LoopFactory;
 
-$loop = new LoopDriver();
+$loop = LoopFactory::create(); // one per process or worker, passed to what needs it
 
-AsyncRunner::run(static function () use ($loop): \Generator {
-    yield Promise::delay(0.05, $loop);
+$answer = AsyncRunner::run(static function () use ($loop): \Generator {
+    yield Promise::delay(0.05, $loop);                     // waits without blocking the loop
     $partial = yield Promise::defer(static fn (): int => 20, $loop);
 
     return $partial + 22;
-}, $loop)->then(static function (int $answer): void {
-    echo $answer; // 42
-});
+}, $loop);
 
-$loop->run();
+echo $answer->wait(), "\n"; // 42: in {main}, wait() runs the loop until the promise settles
 ```
 
-## Combining Promises
+## Promises
+
+`Promise` follows Promises/A+: `then()`, `catch()` and `finally()` return
+new promises, handlers run in deferred callbacks after the current code,
+and resolving with a promise or a thenable adopts its state. `Deferred`
+keeps the right to settle a promise apart from the promise itself.
 
 ```php
+use KaririCode\Async\Core\Deferred;
+use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Core\PromiseAggregator;
+use KaririCode\EventLoop\LoopFactory;
 
-(new PromiseAggregator($loop))->all([
-    'user' => Promise::defer(static fn (): string => 'ana', $loop),
+$loop = LoopFactory::create();
+$aggregator = new PromiseAggregator($loop);
+
+$profile = new Deferred($loop);
+$loop->delay(0.02, static fn () => $profile->resolve('ana'));
+
+$all = $aggregator->all([
+    'user' => $profile->promise,
     'orders' => Promise::defer(static fn (): int => 3, $loop),
-])->then(static function (array $results): void {
-    // ['orders' => 3, 'user' => 'ana'] — keys are kept
-});
+]);
+echo json_encode($all->wait()), "\n"; // {"user":"ana","orders":3}: the input's keys and order
+
+$any = $aggregator->any([
+    Promise::rejected(new \RuntimeException('primary down'), $loop),
+    Promise::defer(static fn (): string => 'replica', $loop),
+]);
+echo $any->wait(), "\n"; // replica
 ```
 
-`wait()` blocks until a promise settles, driving the loop meanwhile:
-`Promise::defer(fn () => 'done', $loop)->wait()` returns `'done'`.
+`race()` settles like the first promise to settle, and `allSettled()`
+reports every outcome. `any()` rejects with `AggregateException` (3014),
+whose `$reasons` keep the input order, when every promise rejects.
+
+`wait()` depends on where it is called: in a fiber it suspends only that
+fiber; in `{main}` it runs the loop until the promise settles; inside a
+loop callback, outside a fiber, kariricode/eventloop refuses it (2002); and
+a promise without a loop cannot be waited for while pending (3015).
 
 ## Channels
 
+Channels pass values between fibers, as in Go. `send()` and `receive()`
+suspend the calling fiber when they cannot proceed, so they run in a fiber:
+a `FiberWorker` task has one.
+
 ```php
-use KaririCode\Async\Channel\UnbufferedChannel;
+use KaririCode\Async\Channel\BufferedChannel;
+use KaririCode\Async\Channel\ChannelIterator;
 use KaririCode\Async\Worker\FiberWorker;
+use KaririCode\EventLoop\LoopFactory;
 
+$loop = LoopFactory::create();
 $worker = new FiberWorker('pipeline', $loop);
-$channel = new UnbufferedChannel($loop);
+$orders = new BufferedChannel($loop, capacity: 2);
 
-$worker->submit(static function () use ($channel): void {
-    foreach ([1, 2, 3] as $value) {
-        $channel->send($value); // waits for the consumer
+$worker->submit(static function () use ($orders): void {
+    foreach (['A-1', 'A-2', 'A-3', 'A-4'] as $id) {
+        $orders->send($id); // waits while the buffer is full
     }
-    $channel->close();
+    $orders->close();
 });
 
-$worker->submit(static function () use ($channel): array {
-    $values = [];
-    while (($value = $channel->receive()) !== null) {
-        $values[] = $value;
+$shipped = $worker->submit(static function () use ($orders): array {
+    $ids = [];
+    foreach (new ChannelIterator($orders) as $id) { // until the channel is closed and drained
+        $ids[] = $id;
     }
 
-    return $values; // [1, 2, 3]
+    return $ids;
 });
 
-$loop->run();
+echo implode(' ', $shipped->wait()), "\n"; // A-1 A-2 A-3 A-4
 ```
 
-`BufferedChannel($loop, capacity)`, `UnbufferedChannel` and
-`BroadcastChannel` expose `send()`, `receive()`, the non-blocking
-`trySend()` / `tryReceive()` and `close()`. `null` signals a closed channel,
-so channel values must never be `null` (ADR-003). Waiting needs a fiber —
-tasks of a `FiberWorker` have one; elsewhere an operation that would wait
-fails with `ChannelException` (3021 for a full buffer, 3023 otherwise).
+Null is the close signal — `receive()` returns it once the channel is
+closed and drained — so sending null throws 3022. `UnbufferedChannel`
+hands each value from a sender to a receiver directly.
+`BroadcastChannel` gives each subscriber a buffer of its own and skips a
+subscriber whose buffer is full; `send()` returns how many took the value.
+Outside a fiber, `trySend()` and `tryReceive()` never wait.
+
+## Workers
+
+`WorkerPool` gives each task to the worker with the fewest fibers in
+flight. When all are full, tasks wait in a backlog, by priority and then in
+submission order.
+
+```php
+use KaririCode\Async\Enum\TaskPriority;
+use KaririCode\Async\Worker\WorkerPool;
+use KaririCode\EventLoop\LoopFactory;
+
+$loop = LoopFactory::create();
+$pool = new WorkerPool($loop, workerCount: 2, maxFibersPerWorker: 1);
+$ran = [];
+
+foreach (['a' => TaskPriority::Normal, 'b' => TaskPriority::Normal, 'c' => TaskPriority::Low, 'd' => TaskPriority::Critical] as $name => $priority) {
+    $pool->submit(static function () use ($name, &$ran): void {
+        $ran[] = $name;
+    }, $priority);
+}
+
+$loop->run();
+echo implode(' ', $ran), "\n"; // a b d c: a and b take the two slots; Critical leaves the backlog first
+```
+
+`shutdown()` rejects the backlog and refuses new tasks (3032); tasks in
+flight finish. A `MetricsCollector` from kariricode/async-primitives,
+passed as `metrics:`, receives each task's latency as `async.worker.task`.
+
+## Scheduling
+
+```php
+use KaririCode\Async\Enum\TaskPriority;
+use KaririCode\Async\Scheduler\TaskScheduler;
+use KaririCode\Async\ValueObject\TaskDescriptor;
+use KaririCode\EventLoop\LoopFactory;
+
+$loop = LoopFactory::create();
+$scheduler = new TaskScheduler($loop, onError: static function (\Throwable $error, TaskDescriptor $task): void {
+    echo $task->id, ' failed: ', $error->getMessage(), "\n";
+});
+
+$scheduler->schedule(static fn () => print "normal\n");
+$scheduler->schedule(static fn () => print "critical, queued second, runs first\n", TaskPriority::Critical);
+$scheduler->delay(static fn () => throw new \RuntimeException('cache warm-up'), 0.01);
+
+$loop->run();
+// critical, queued second, runs first
+// normal
+// task-1 failed: cache warm-up
+```
+
+`schedule()` returns a promise. `delay()` and `every()` return a
+`TaskDescriptor` for `cancel()`; their tasks have no promise, so failures
+go to `onError` or, without it, to the loop's error handler
+(`$loop->handleErrorsWith()`), and without one `run()` rethrows them. A
+failing `every()` task keeps its schedule.
+
+`CronScheduler` runs tasks on five-field cron expressions, read in UTC:
+
+```php
+use KaririCode\Async\Scheduler\CronExpression;
+use KaririCode\Async\Scheduler\CronScheduler;
+use KaririCode\EventLoop\LoopFactory;
+
+$loop = LoopFactory::create();
+$cron = new CronScheduler($loop);
+$cron->register('*/15 * * * *', static fn () => print "every 15 minutes\n");
+$cron->start();
+$loop->delay(0.1, static fn () => $cron->stop()); // a worker process would stop it at shutdown
+$loop->run();
+
+$weekdayMornings = new CronExpression('30 7 * * 1-5');
+var_dump($weekdayMornings->matches(new \DateTimeImmutable('2026-11-27 07:30', new \DateTimeZone('UTC')))); // bool(true): a Friday
+```
+
+Each field takes `*`, numbers, ranges `a-b`, steps `*/n`, `a-b/n` and
+`a/n`, and comma lists; day of week runs 0–7 with 0 and 7 for Sunday, and
+when both day fields are restricted either may match (Vixie cron). Names
+such as `MON` are refused (3040).
 
 ## Integrations
 
-| Class | Works with |
+| Class | Runs through promises |
 |---|---|
-| `CacheIntegration` | PSR-16 caches (`getAsync`, `setAsync`, `deleteAsync`, `remember`) |
-| `EventDispatchBridge` | PSR-14 dispatchers (`dispatchAsync`) |
-| `CircuitBreakerBridge` | A `Contract\Resilience\ManualCircuitBreaker` (e.g. `kariricode/circuit-breaker`); permit acquired before the call, settled when the promise settles or the timeout fires |
-
-## Scheduled Tasks
+| `CacheIntegration` | a PSR-16 cache: `getAsync()`, `storeAsync()`, `deleteAsync()`, `remember()` |
+| `EventDispatchBridge` | a PSR-14 dispatch: `dispatchAsync()` |
+| `CircuitBreakerBridge` | an operation, synchronous or returning a promise, under a `ManualCircuitBreaker` |
+| `ArfaAsyncProcessor` | pipeline steps: `executeSequential()`, `executeParallel()`, `wrapStep()` |
 
 ```php
-use KaririCode\Async\Scheduler\TaskScheduler;
+use KaririCode\Async\Integration\CircuitBreakerBridge;
 
-$loop->setErrorHandler(static function (\Throwable $error): void {
-    error_log($error->getMessage()); // failures of delay(), every() and cron tasks land here
-});
+// $breaker: a KaririCode\Contract\Resilience\ManualCircuitBreaker, such as kariricode/circuit-breaker's
+$bridge = new CircuitBreakerBridge($breaker, $loop, defaultTimeoutSeconds: 2.0);
 
-$scheduler = new TaskScheduler($loop);
-$heartbeat = $scheduler->every(static fn () => $monitor->ping(), 10.0);
-$scheduler->delay(static fn () => $cache->warm(), 2.0);
+$rates = $bridge->execute(static fn (): array => ['BRL' => 5.4]); // or a function that returns a promise
+echo json_encode($rates->wait()), "\n"; // {"BRL":5.4}
 ```
 
-`delay()`, `every()` and `CronScheduler` tasks have no promise to reject:
-their failures go to the loop's error handler, and without one `run()`
-rethrows them. To handle them per scheduler instead, pass
-`onError: static fn (\Throwable $error, TaskDescriptor $task) => ...` to the
-`TaskScheduler` or `CronScheduler` constructor. A failing `every()` task keeps
-its schedule.
+The bridge takes a permit before the operation and settles it once: a
+success when the value or the returned promise fulfils, a failure when it
+throws, rejects or the timeout fires first. While the circuit is open the
+promise rejects with the breaker's `CallNotPermittedException` and the
+operation does not run.
 
-## Error Codes
+## Service provider
 
-| Code | Exception | Factories |
-|---|---|---|
-| 3001 | `AsyncException` | `incompatibleIntegration()` |
-| 3010 | `PromiseException` | `alreadySettled()` |
-| 3011 | `PromiseException` | `notSettled()` |
-| 3012 | `PromiseException` | `resolutionCycle()` |
-| 3013 | `PromiseException` | `rejectionUnhandled()` |
-| 3014 | `AggregateException` | `allRejected()` |
-| 3015 | `PromiseException` | `waitWithoutLoop()` |
-| 3016 | `PromiseException` | `emptyAggregate()` |
-| 3020 | `ChannelException` | `closed()` |
-| 3021 | `ChannelException` | `bufferFull()` |
-| 3022 | `ChannelException` | `empty()` |
-| 3023 | `ChannelException` | `outsideFiber()` |
-| 3024 | `ChannelException` | `invalidCapacity()` |
-| 3030 | `WorkerException` | `poolExhausted()` |
-| 3031 | `WorkerException` | `workerCrashed()` |
-| 3032 | `WorkerException` | `alreadyStopped()` |
-| 3040 | `TaskException` | `invalidCronExpression()` |
-| 3041 | `TaskException` | `schedulerNotRunning()` |
-| 3042 | `TaskException` | `executionTimeout()` |
+```php
+use KaririCode\Async\Provider\AsyncServiceProvider;
+use KaririCode\Async\ValueObject\AsyncConfiguration;
+use KaririCode\Async\Worker\WorkerPool;
+use KaririCode\EventLoop\Contract\EventLoop;
 
-Ranges: 3000–3009 lifecycle and integration, 3010–3019 promises, 3020–3029
-channels, 3030–3039 workers, 3040–3049 tasks and scheduling.
+// $container: a KaririCode\Contract\DI\BindableContainer
+$container->instance(EventLoop::class, $loop); // without it the provider binds a loop from LoopFactory
+(new AsyncServiceProvider(new AsyncConfiguration(maxWorkers: 8)))->register($container);
 
-## Ecosystem Position
-
-```
-kariricode/async ──► kariricode/eventloop    (require)
-                 ──► kariricode/async-primitives (require)
-kariricode/queue ──► kariricode/async        (suggest: PromiseDispatcher)
+$pool = $container->get(WorkerPool::class); // 8 workers on $loop
 ```
 
-## Architecture
-
-```
-src/
-├── Channel/      BroadcastChannel, BufferedChannel, ChannelIterator, UnbufferedChannel
-├── Contract/     Awaitable, Channel, Promise, Scheduler, Worker
-├── Core/         AggregateException, Deferred, Promise, PromiseAggregator, PromiseInspector
-├── Coroutine/    AsyncRunner, GeneratorCoroutine
-├── Enum/         PromiseState, TaskPriority, WorkerStatus
-├── Exception/    AsyncException, ChannelException, ChannelMisuseException, ChannelStateException, PromiseException, PromiseMisuseException, TaskException, TaskMisuseException, TaskTimeoutException, UnhandledRejectionException, WorkerException, WorkerFailureException, WorkerMisuseException
-├── Integration/  ArfaAsyncProcessor, CacheIntegration, CircuitBreakerBridge, EventDispatchBridge
-├── Provider/     AsyncServiceProvider
-├── Scheduler/    CronScheduler, TaskScheduler
-├── ValueObject/  AsyncConfiguration, TaskDescriptor
-├── Worker/       FiberWorker, WorkerPool, WorkerTask
-```
-
-Design decisions: `docs/adr/`. Specifications: `docs/spec/SPEC-001` … `SPEC-003`.
+The provider binds `PromiseAggregator`, `WorkerPool`, `TaskScheduler` (also
+as the `Scheduler` contract), `CronScheduler`, `ArfaAsyncProcessor` and
+`BroadcastChannel` as singletons on the container's loop.
 
 ## Errors
 
-Every exception implements exactly one family of `kariricode/contract`
-(Spec V4.3.3 §8.4): `Configuration` (10), `Runtime` (8); codes stay in 3000–3049. Catch the family to
-decide a response or a retry: only `Runtime` failures may succeed when
-repeated, and the default retry predicate repeats nothing else.
+Every exception implements one family of kariricode/contract:
+`Configuration` for a misuse that a retry cannot fix, `Runtime` for a
+condition that may pass. Codes are in block 3000–3049 (prefix AS, ADR-005),
+and messages start with `[AS_<code>]`.
 
-## Development
+| Code | Exception | When |
+|---|---|---|
+| 3002 | `InvalidConfigurationException` | a count, interval or timeout out of range |
+| 3012 | `PromiseMisuseException` | a promise resolved with itself |
+| 3014 | `AggregateException` (Runtime) | every promise of `any()` rejected |
+| 3015 | `PromiseMisuseException` | `wait()` on a pending promise without a loop |
+| 3016 | `PromiseMisuseException` | `any([])` |
+| 3020 | `ChannelMisuseException` | sending on a closed channel |
+| 3021 | `ChannelMisuseException` | a full buffer outside a fiber |
+| 3022 | `ChannelMisuseException` | null sent |
+| 3023 | `ChannelMisuseException` | an operation that would wait, outside a fiber |
+| 3024 | `InvalidConfigurationException` | a buffer capacity below 1 |
+| 3030 | `WorkerCapacityException` (Runtime) | a worker at its fiber limit |
+| 3032 | `WorkerMisuseException` | a stopped worker or pool |
+| 3040 | `InvalidConfigurationException` | an invalid cron expression |
 
-Tool configuration lives at the repository root (Spec V4.3.3 §31), and every
-quality-gate check is a Composer script (§29.1):
+## Documentation
 
-```bash
-composer install
-composer check       # PER-CS, PHPStan max, Psalm level 1, complexity, tests, conformance
-composer infection   # mutation testing, MSI >= 80% (needs pcov or xdebug)
-composer security    # composer audit --locked
-composer sbom        # CycloneDX 1.5 SBOM from composer.lock
-```
-
-- `composer.lock` is committed once `kariricode/contract` 2.11, `kariricode/async-primitives` and `kariricode/eventloop` are published; until then Composer cannot resolve them.
-- Psalm runs at level 1 against a baseline of 39 known issues
-  (`psalm-baseline.xml`); the gate is met when the baseline is empty.
-- Types marked `@internal` are implementation details, outside the SemVer promise.
-- CI pins every action to a full commit SHA (`.github/workflows/ci.yml`).
-
-## Metrics
-
-Measured on 2026-09-30 (PHP 8.4.23):
-
-| Item | Value |
-|---|---|
-| Source | 48 files, 3,005 non-blank lines |
-| Tests | 642 tests, 2352 assertions |
-| Static analysis | PHPStan level max: 0 errors · Psalm level 1: 39 baseline issues |
-| Runtime dependencies | `kariricode/async-primitives`, `kariricode/eventloop` |
-| Error codes | 19 exception types/factories, range 3000–3049 |
+- [SPEC-001](docs/spec/SPEC-001-async-component.md): the normative behaviour.
+- [ADRs](docs/adr/): the decisions behind it.
+- [Quality report](docs/quality/QD-V433-COMPLIANCE.md): the gates and their numbers.
+- [CHANGELOG](CHANGELOG.md), [SECURITY](SECURITY.md), [CONTRIBUTING](CONTRIBUTING.md).
 
 ## License
 

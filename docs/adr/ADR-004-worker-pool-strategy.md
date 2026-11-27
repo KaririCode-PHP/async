@@ -1,74 +1,51 @@
-# ADR-004: Fiber-Based Worker Pool with Least-Loaded Dispatch
+# ADR-004 — Fiber-Based Worker Pool
 
-## Status: Accepted
-## Date: 2026-03-01
+**Status:** Accepted (amended 2026-11-27)
+**Date:** 2026-03-01
 
 ## Context
 
-The Async component needs a worker abstraction for managing concurrent
-task execution. Key requirements:
-
-1. Cooperative multitasking (Fiber-based, not process-based)
-2. Bounded concurrency to prevent resource exhaustion
-3. Fair task distribution across workers
-4. Priority-aware scheduling for mixed workloads
+Tasks need bounded, fair, priority-aware concurrency on one loop. Up to
+4.0.1 no fiber was created at all, so tasks could not wait on channels; the
+4.1 review started one fiber per task. The 4.2 review's pool kept its
+backlog in an `SplPriorityQueue` keyed by priority alone, which does not keep
+insertion order for equal priorities: five Normal tasks came back first,
+fifth, fourth, third, second.
 
 ## Decision
 
-### Worker model: FiberWorker
-
-Each `FiberWorker` manages a pool of Fibers up to `maxConcurrentFibers`.
-Tasks are dispatched via `EventLoop::defer()`, which schedules the task
-as a callback on the next loop tick. The Fiber may suspend during I/O,
-allowing other fibers to run cooperatively.
-
-Capacity is enforced: `submit()` throws `WorkerException::poolExhausted()`
-when `activeFibers >= maxConcurrentFibers`.
-
-### Dispatch strategy: Least-loaded
-
-`WorkerPool::selectWorker()` iterates all active workers and picks the
-one with the fewest active fibers. This distributes load evenly without
-requiring round-robin bookkeeping.
-
-Alternatives considered:
-- **Round-robin**: Simpler but ignores actual load; overloads workers
-  with slow tasks.
-- **Random**: Poor worst-case behavior under skewed workloads.
-- **Power-of-two-choices**: Good for large pools, overkill for 4–16 workers.
-
-### Backlog with priority queue
-
-When all workers are at capacity, tasks queue in an `SplPriorityQueue`
-ordered by `TaskPriority` (lower enum value = higher priority). After
-each task completion, `drainBacklog()` attempts to dispatch queued tasks.
-
-### Shutdown semantics
-
-`shutdown()` stops all workers and rejects remaining backlog tasks with
-`WorkerException::alreadyStopped()`, ensuring no task is silently lost.
+- `FiberWorker` runs each task in a fiber of its own, started from a deferred
+  callback, and counts it from `submit()` until it ends. Beyond
+  `maxConcurrentFibers`, `submit()` throws `WorkerCapacityException` 3030
+  (Runtime: the same submission succeeds once a fiber ends); after `stop()`
+  it throws `WorkerMisuseException` 3032. The count is released in a
+  `finally`, so a fiber that nothing can resume frees its slot when PHP
+  destroys it.
+- `WorkerPool` sends each task to the worker with the fewest fibers in
+  flight; when every worker is full, the task waits in a backlog ordered by
+  priority and then by submission (the priority is `[-priority, -sequence]`).
+  Each finished task, fulfilled or rejected, drains the backlog.
+- `shutdown()` refuses later submissions and rejects the backlog with 3032;
+  tasks in flight finish. The workers are the pool's own, so the pool's
+  flag is enough to stop new work.
 
 ## Consequences
 
-### Positive
-- Bounded concurrency prevents Fiber/memory exhaustion
-- Least-loaded dispatch adapts to heterogeneous task durations
-- Priority backlog prevents starvation of critical tasks
+- Tasks of one priority run in the order they were submitted.
+- The worker scan is linear in the number of workers, which stays small.
+- A task that waits forever keeps its slot.
 
-### Negative
-- Linear scan in `selectWorker()` — O(workerCount) per dispatch
-- No work-stealing between workers (Fibers are worker-local)
+## Alternatives Considered
 
-### ARFA 1.3
-- P3 (Adaptive): Least-loaded selection adapts to runtime conditions
-- P5 (Observable): Optional MetricsCollector records task latency
+- **Round-robin or random dispatch.** Rejected: blind to the actual load.
+- **A queue inside each worker instead of a pool backlog.** Rejected: a task
+  could wait behind a slow worker while another is idle.
+- **Throw `poolExhausted()` from the worker as a pool error (the 4.2
+  review).** Rejected: the worker is at capacity, not a pool; the message now
+  names the worker.
 
-## Amendment (2026-09-30, 4.1.0)
+## References
 
-Up to 4.0.1 `FiberWorker` ran each task directly in a loop callback: no fiber
-was created anywhere in the package, so tasks could not block on channels
-(verified: a send on a full buffer failed instead of waiting). 4.1.0 applies
-this ADR as written — each task runs in its own Fiber started from a loop
-callback — and reserves the concurrency slot at `submit()`, so a burst of
-submissions within one tick is capped and least-loaded dispatch sees real
-counts.
+- PHP manual, Fibers and SplPriorityQueue.
+- ADR-005.
+- https://www.php.net/manual/en/class.splpriorityqueue.php

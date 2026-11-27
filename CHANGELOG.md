@@ -1,141 +1,141 @@
 # Changelog
 
-All notable changes to this package are documented here. The format
-follows Keep a Changelog 1.1 and the package uses Semantic Versioning.
+All notable changes to this package are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
+follows [Semantic Versioning](https://semver.org/).
 
-## [4.2.0] — 2026-09-30
+## [Unreleased]
 
-### Changed (breaking for code that relied on silent failures)
-- **Breaking:** `AsyncConfiguration` rejects illegal values with `InvalidConfigurationException`
-  (Configuration family, 3002): it accepted zero workers, a negative channel buffer and a non-positive tick.
-- Property-based tests (Spec V4.3.3 §19.3) run on Eris (`giorgiosironi/eris`, require-dev only, §19.6);
-  each property runs over generated inputs, shrinks a failure to its smallest counterexample, and
-  `ERIS_SEED` reproduces a run. Properties: `BufferedChannel` is first-in first-out within its capacity and refuses
-  when full; `AsyncConfiguration` exists only with legal values.
-- **Breaking:** `Promise::wait()` on a pending promise without a loop throws `PromiseException` (3015) at once;
-  it used to spin for 30 s first, although nothing could settle the promise meanwhile. The unused
-  `AsyncConfiguration::$promiseWaitTimeoutSeconds` is gone.
-- **Breaking:** the `Event` classes (`PromiseFulfilled`, `PromiseRejected`, `TaskScheduled`,
-  `WorkerStatusChanged`) are removed: nothing dispatched them, and emitting promise events through
-  `EventDispatchBridge`, itself promise-based, would recurse. Scheduler and worker events can return with an
-  optional PSR-14 dispatcher once something consumes them.
-- Contract interfaces and stateful classes state their non-obvious preconditions and thread-safety
-  (Spec V4.3.3 §17, C2), read from the code: `BroadcastChannel` drops a value for a subscriber whose buffer
-  is full, each `GeneratorCoroutine::toPromise()` starts a new run, `FiberWorker` refuses work past
-  `maxConcurrentFibers`. `DocumentationConformanceTest` checks both paragraphs.
-- `AsyncServiceProvider::register()` binds `EventLoop::class` when the container has none, so the loop its
-  services use is one the application can reach and run; it used to be a private loop nothing ran.
-- Every public class and interface carries an `Example:` (Spec V4.3.3 §17, C4). `ExampleConformanceTest`
-  checks that each example parses and that every class it imports exists. It caught `GeneratorCoroutine`'s
-  example, which used `yield` outside a function, a variable missing from `use ()`, and `fromArray()`, an
-  antipattern the Spec prohibits.
-- The public API is everything not marked `@internal`; internal types are implementation details outside the
-  semantic-versioning promise. Types an accepted ADR discusses reference it (Spec V4.3.3 §17, C5), checked by
-  `DocumentationConformanceTest`.
-- Every type whose code writes, publishes events or metrics, schedules work, blocks or touches process
-  state, and every contract interface with operations, documents it in a "Side effects:" paragraph
-  (Spec V4.3.3 §17, criterion C3); `DocumentationConformanceTest` enforces it.
-- `ClockAndRandomnessConformanceTest` (Spec V4.3.3 §19.2): code reads "now" only through an injected
-  PSR-20 clock and randomness only through `Random\Randomizer`; `hrtime()` stays for durations, deadlines
-  and timers, which need a monotonic clock that PSR-20 does not provide.
-- `CronScheduler` and `TaskScheduler` take a PSR-20 clock (schedules are testable at any
-  minute); `Promise::wait()` and `WorkerPool` measure with `hrtime()`.
-- `AsyncServiceProvider` falls back to a loop it creates and owns, never a process-wide one.
-- **Breaking:** `Deferred::$promise` replaces `promise()`, and `Channel` extends `\Countable`.
-- **Breaking:** getters became properties (Spec V4.3.3: no getters without hooks).
-  Interfaces declare `Promise::$state`, `Worker::$id` / `$status` and
-  `Scheduler::$pendingCount`; `WorkerPool`, `FiberWorker`, the channels and
-  `AggregateException::$reasons` expose `public readonly`, `private(set)` or hooked
-  properties; `AsyncServiceProvider::$factories` replaces `getFactories()`.
-- **Breaking:** `AwaitHelper` is gone (no Helper classes; named constructors instead):
-  `Promise::delay()`, `Promise::defer()` and `AsyncRunner::parallel()`.
-- **Breaking:** `CircuitBreakerBridge` takes a `Contract\Resilience\ManualCircuitBreaker`
-  instead of any object with `execute()`, and follows the permit protocol: the permit is
-  acquired before the operation and settled once, when its value or promise settles or the
-  timeout fires. Before, an operation returning a promise was recorded as a success at once,
-  even if the promise rejected later. A rejected admission rejects with the breaker's
-  `CallNotPermittedException`; `getState()` is replaced by `isOpen()`.
-- Code 3001 (`incompatibleIntegration`) and `AsyncMisuseException` are retired: the type
-  system now rejects an incompatible breaker.
-- Every exception implements one `kariricode/contract` 2.11 family. `AsyncException`,
-  `ChannelException`, `PromiseException`, `TaskException` and `WorkerException` are abstract;
-  their factories (unchanged) return `*MisuseException` (Configuration) or the Runtime
-  subclass (`ChannelStateException`, `UnhandledRejectionException`, `TaskTimeoutException`,
-  `WorkerFailureException`).
-- `AsyncServiceProvider` implements `Contract\DI\ServiceProvider`: `register()` binds every
-  factory as a singleton on the container's `EventLoop`. `kariricode/contract` ^2.11 is a
-  runtime dependency.
-- `AsyncRunner` drives coroutines through one `step()` with the action passed explicitly
-  instead of flag arguments (§13); no public API change.
-- `composer complexity` exempts constructors of readonly DPO/VO classes from the parameter
-  budget and counts a flat `switch`/`match` once (Spec V4.3.3 §5.1, §13, E-025).
-- Tooling follows Spec V4.3.3 §29.1, §31 and §32, replacing the Devkit-only setup of
-  the previous delivery: root configuration (PHPUnit, PHPStan `max`, Psalm level 1,
-  Infection, PHP CS Fixer), quality-gate Composer scripts, `tools/complexity.php`
-  (§13 budgets), `tools/sbom.php` (CycloneDX 1.5), CI with SHA-pinned actions,
-  `composer.lock` versioned and export-ignored, `extra.asvs` declared (G4).
-- PER Coding Style 2.0 applied; `#[\Override]` on every overriding method.
-- `CronScheduler` field matching split into segment/step helpers (complexity budget).
-- Failures of `TaskScheduler::delay()`, `TaskScheduler::every()` and `CronScheduler` tasks
-  are no longer discarded. They reach the event loop's error handler
-  (`EventLoop::setErrorHandler()`); without one, `run()` rethrows them. A failing `every()`
-  task keeps its schedule.
+## [4.2.0] — 2026-11-27
 
-### Added
-- Optional `onError` constructor argument on `TaskScheduler` and `CronScheduler`,
-  receiving the failure and its `TaskDescriptor`.
-- Tests for failure routing of delayed, recurring and cron tasks.
-
-## [4.1.0] — 2026-09-30
-
-### Changed
-- Exceptions are created only through factories (Spec V4.0), guarded by a conformance test:
-  `ChannelException::invalidCapacity()` (3024) replaces `InvalidArgumentException` in the
-  `BufferedChannel` constructor — **callers catching `InvalidArgumentException` must catch
-  `ChannelException`**; `PromiseException::waitWithoutLoop()` (3015),
-  `PromiseException::emptyAggregate()` (3016) and `AggregateException::allRejected()` (3014).
-- `FiberWorker` runs each task in its own Fiber, as ADR-004 specifies; tasks can block
-  on channels and EventLoop suspensions while other tasks run. The concurrency slot is
-  reserved at `submit()`, so bursts within one tick are capped.
-- `TaskScheduler::schedule()` applies `TaskPriority`: the tasks queued before a tick run
-  by priority, in submission order within a priority; tasks they schedule form the next
-  batch, so nothing starves.
-- Channel operations that must wait outside a fiber throw
-  `ChannelException::outsideFiber()` (3023) instead of a bare `LogicException`.
-
-### Added
-- Integration tests for `FiberWorker` (fibers, channel hand-off, suspensions, caps) and
-  priority tests for `TaskScheduler`.
-
-
-## [4.0.1] — 2026-09-30
-
-### Added
-- `README.md` in the canonical format; every code example was executed before publication.
-- Integration tests for `CircuitBreakerBridge` (result, timeout, incompatible breaker).
+First published release. The code is the reviewed 4.2.0 (2026-09-30),
+which was delivered but never published, brought to KaririCode Spec V4.3.3
+and to kariricode/eventloop 4.2 before publication; the changes below are
+relative to it. The earlier history is summarised under "Before
+publication".
 
 ### Fixed
-- `AsyncRunner` skipped a coroutine's first `yield` (it started the generator
-  with `send()`); it now starts from `current()`.
-- Tests configured return values on `void` methods.
-- `CircuitBreakerBridge` built `TimeoutException` through its private constructor, so a
-  timed-out operation surfaced as `Error`; it uses `TimeoutException::exceeded()`.
+
+- **A delivered value was reported as not delivered.** A channel sender
+  waiting for a receiver or for room checked `isClosed()` when it resumed,
+  so when its value was taken and the channel closed before the sender's
+  turn came, `send()` threw "closed" for a value that had been received.
+  The receiver now tells the sender whether its value was taken; only a
+  sender still waiting at `close()` throws (3020).
+- **Null could be sent on a channel.** `send(null)` and `trySend(null)`
+  were accepted although null is the close signal, so a receiver or a
+  `ChannelIterator` stopped early. Both now throw 3022, and
+  `BroadcastChannel::send(null)` throws before any subscriber sees it
+  (ADR-003).
+- **Combinators returned results in key order.** `all()`, `allSettled()`
+  and the reasons of `any()` were sorted with `ksort()`, so string keys came
+  back alphabetically. Results keep the input's keys and order.
+- **Cron expressions.** `a/n` never matched, day of week 7 (Sunday) never
+  matched, and two restricted day fields had to match together instead of
+  either one (Vixie cron). Only the number of fields was validated, so
+  `61 * * * *`, `MON` or `5-1` were accepted and silently never fired; every
+  field is now validated when registered (3040). Expressions are parsed once
+  into `CronExpression` instead of at every poll, and a task runs once per
+  minute since the epoch rather than per minute of the day (ADR-007).
+- **`TaskScheduler` counted refused tasks.** `delay()` and `every()` raised
+  `pendingCount` before the loop refused an invalid time, and it never came
+  back down. `every()` also accepted an interval of 0, which ran the task on
+  every tick; intervals are above 0 (3002).
+- **`CircuitBreakerBridge` could leak a permit.** An invalid timeout was
+  refused by the loop after the permit was taken, so the breaker never heard
+  the outcome. Timeouts are checked in the constructor and before the
+  permit (3002).
+- **Two schedulers behind one service.** `AsyncServiceProvider` bound the
+  `Scheduler` contract and `TaskScheduler` to two instances, with separate
+  queues and counts; the contract now resolves the `TaskScheduler`
+  singleton. A container binding of the wrong type is refused (3002).
+- **Backlog order within a priority.** `SplPriorityQueue` does not keep the
+  order of equal priorities; the `WorkerPool` backlog now runs by priority,
+  then in submission order.
+- **Counts that could never work.** A `WorkerPool` of 0 workers or of 0
+  fibers per worker, and a `FiberWorker` of 0 fibers, were accepted and
+  never ran a task; a cron poll interval of 0 or below, or above 60 seconds
+  (minutes skipped), was accepted too. They throw 3002.
+- A yielded `Awaitable` whose `toPromise()` threw escaped from `run()`, or,
+  after the first step, left the coroutine pending for ever; the
+  coroutine's promise now rejects with the error.
 
 ### Changed
-- PHPStan level 9 clean (47 findings): generic types on `Deferred`/`Promise` across the
-  package, `@template` on the `schedule()`/`submit()` implementations, and phpdoc
-  corrections. `AwaitHelper::parallel()` and `ArfaAsyncProcessor::executeParallel()` are
-  documented as `Promise<array<int|string, mixed>>`: results keep the input keys.
-- `CircuitBreakerBridge` checks in its constructor that the breaker exposes `execute()`
-  (`AsyncException::incompatibleIntegration()`, 3001) instead of failing on first use, and
-  drops an outcome that arrives after the timeout explicitly (previously it relied on
-  `Deferred` ignoring a second settlement; behaviour unchanged, now covered by a test).
-- `AggregateException` receives its reasons as a list ordered by input key, as its
-  constructor declares.
-- Channel template docs state the null-sentinel rule in prose; PHPStan does not support
-  `non-null` as a template bound.
-- Tooling through `kariricode/devkit`; `@package`/`@author`/`@license` tags
-  removed; the base exception lists the ecosystem error-code map.
-- Stray `tasks/` and empty `stubs/` removed from the package.
-- Channel close checks and the worker running check go through methods (static-analysis
-  findings; no behaviour change).
+
+These break code written against the reviewed 4.2.0, which was never
+published:
+
+- Exceptions extend the kariricode/exception bases with codes from
+  `AsCode` (block 3000–3049, prefix AS, ADR-005): `InvalidConfigurationException`,
+  `PromiseMisuseException`, `ChannelMisuseException`, `WorkerMisuseException`
+  (Configuration), `WorkerCapacityException` and `AggregateException`
+  (Runtime, moved to `Exception\`). The abstract `AsyncException`,
+  `ChannelException`, `PromiseException`, `TaskException` and
+  `WorkerException`, and `ChannelStateException`, `TaskMisuseException`,
+  `TaskTimeoutException`, `UnhandledRejectionException` and
+  `WorkerFailureException`, are gone. Messages start with `[AS_<code>]` and
+  quote what the caller passed. kariricode/exception ^2.0.2 is a runtime
+  dependency.
+- Codes: sending on a closed channel (3020) and a full buffer outside a
+  fiber (3021) are Configuration failures; 3022 now means a null sent (the
+  `empty()` it named was never thrown); 3030 is `WorkerCapacityException`;
+  3032 is `WorkerMisuseException::stopped()`, for workers and pools; cron
+  errors are `InvalidConfigurationException` (3040). The factories nothing
+  threw — 3010, 3011, 3013, 3031, 3041 and 3042 — are removed.
+- kariricode/eventloop ^4.2: `wait()` in a loop callback outside a fiber
+  throws the loop's 2002, and a wait the loop runs out of work for throws
+  2003 instead of returning null (ADR-006). The loop's error handler is set
+  with `handleErrorsWith()`.
+- `CacheIntegration::setAsync()` is `storeAsync()` (Spec V4.3.3 §18).
+- `AsyncConfiguration` takes `maxWorkers` and `broadcastBufferCapacity`;
+  the unused `defaultChannelBuffer`, `schedulerTickIntervalSeconds` and
+  `enableMetrics` are gone.
+- `WorkerStatus::Failed`, which nothing set, and `WorkerTask::$enqueuedAt`
+  are removed.
+- `ArfaAsyncProcessor::executeParallel()` is generic over its input and
+  results; `executeSequential()` takes plain callables, whose chained
+  signatures no single type states.
+- `WorkerPool::shutdown()` no longer stops its workers one by one: the pool
+  refuses new tasks itself, and the workers are private to it.
+- kariricode/async-primitives ^4.1 and kariricode/eventloop ^4.2.
+
+### Removed
+
+- `psalm-baseline.xml`, `infection.json.dist` and `require-dev`: the
+  toolchain comes from `devkit.php` (ADR-009).
+- SPEC-002 and SPEC-003, folded into a rewritten SPEC-001.
+
+### Added
+
+- `CronExpression`, public, for checking an expression against a moment.
+- ADR-005 to ADR-009, SECURITY.md, CONTRIBUTING.md and a quality report.
+- Quality gates through KaririCode Devkit (ADR-009): PHPStan max over src,
+  tests and tools, Psalm level 1 with no baseline, complexity budgets,
+  mutation testing, a conformance suite, and CI with the actions pinned by
+  commit SHA on PHP 8.4 and 8.5.
+
+### Before publication
+
+Delivered as tarballs and never published:
+
+- **Reviewed 4.2.0 (2026-09-30).** `AsyncConfiguration` validated its
+  values; `wait()` without a loop threw at once instead of spinning for
+  30 s; the unused promise and worker events were removed; getters became
+  properties; `AwaitHelper` gave way to `Promise::delay()`,
+  `Promise::defer()` and `AsyncRunner::parallel()`; `CircuitBreakerBridge`
+  took a `ManualCircuitBreaker` and followed the permit protocol; failures
+  of `delay()`, `every()` and cron tasks reached the loop's error handler or
+  an `onError` callback; schedulers took a PSR-20 clock; property-based
+  tests on Eris.
+- **4.1.0 (2026-09-30).** `FiberWorker` ran each task in its own fiber;
+  `TaskScheduler::schedule()` applied priorities per batch; channel
+  operations that would wait outside a fiber threw 3023.
+- **4.0.1 (2026-09-30).** `AsyncRunner` no longer skipped a coroutine's
+  first `yield`; `CircuitBreakerBridge` built its `TimeoutException`
+  through the factory; PHPStan level 9.
+- **4.0.0.** Promises/A+ promises and combinators, generator coroutines,
+  CSP channels, fiber workers, task and cron schedulers, and the cache,
+  event and circuit-breaker bridges.
+
+[Unreleased]: https://github.com/KaririCode-PHP/async/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/KaririCode-PHP/async/releases/tag/v4.2.0

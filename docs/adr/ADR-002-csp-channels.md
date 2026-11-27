@@ -1,59 +1,53 @@
-# ADR-002: CSP-Style Channels for Inter-Coroutine Communication
+# ADR-002 — CSP-Style Channels
 
-## Status: Accepted
-## Date: 2026-03-01
+**Status:** Accepted (amended 2026-11-27)
+**Date:** 2026-03-01
 
 ## Context
 
-Concurrent coroutines need a communication primitive for passing values
-between producers and consumers. Three approaches were evaluated:
-
-1. **Shared mutable state** — race conditions, requires explicit locking.
-2. **Event emitters** — no backpressure, unbounded memory growth.
-3. **CSP channels** — typed conduits with backpressure, proven in Go/Kotlin.
+Concurrent fibers need to pass values with backpressure; shared state needs
+locks and event emitters have no backpressure. Go and Kotlin channels are
+the model. The 4.2 review's channels decided whether a waiting sender had
+delivered by checking `isClosed()` after it resumed, so a sender whose value
+had been taken was told "closed" when the receiver closed the channel before
+the sender's turn came — the common "take the last value, then close".
 
 ## Decision
 
-Implement Go/Kotlin-inspired channels with three variants:
-
-| Variant             | Semantics                                        |
-|---------------------|--------------------------------------------------|
-| `UnbufferedChannel` | Strict rendezvous — sender blocks until receiver |
-| `BufferedChannel`   | FIFO buffer with configurable capacity           |
-| `BroadcastChannel`  | Fan-out to all subscribers (lossy on overflow)   |
-
-### Blocking model
-
-All blocking is cooperative via `Fiber::suspend()`. When a sender/receiver
-cannot proceed, the calling Fiber suspends and an entry is queued. The
-counterpart (receiver/sender) resumes the suspended Fiber via
-`EventLoop::defer()` to maintain fair scheduling.
-
-### Non-blocking alternatives
-
-`trySend()` and `tryReceive()` never suspend. They return `bool` indicating
-success, and work from any context (Fiber or main thread).
-
-### BroadcastChannel design
-
-Each subscriber gets its own `BufferedChannel`. `send()` fans out via
-`trySend()` — if a subscriber's buffer is full, that message is dropped
-for that subscriber. This prevents one slow consumer from blocking all
-others (lossy broadcast).
+- Three channels: `UnbufferedChannel` (rendezvous), `BufferedChannel`
+  (capacity at least 1, 3024 otherwise) and `BroadcastChannel` (each
+  subscriber its own buffered channel; a full one misses the value).
+- A waiting fiber suspends with `Fiber::suspend()`; its counterpart resumes it
+  through a deferred callback on the loop. A waiting sender is resumed with
+  the outcome: taken, or the channel closed first (3020). A value handed over
+  before `close()` counts as delivered.
+- Values buffered before `close()` can still be received; then `receive()`
+  returns null (ADR-003). Waiting receivers get null at `close()`.
+- Misuse — sending on a closed channel, null, a send that would wait on a
+  full buffer outside a fiber (3021), any other wait outside a fiber
+  (3023) — throws `ChannelMisuseException`, in the Configuration family: as
+  in Go, these are protocol bugs, not conditions to retry.
+- `trySend()` and `tryReceive()` never wait and work outside fibers.
 
 ## Consequences
 
-### Positive
-- Backpressure prevents unbounded memory growth
-- Fiber-based suspension is invisible to application code
-- `foreach (new ChannelIterator($ch) as $v)` provides clean consumption
-- Non-blocking variants enable polling patterns
+- A producer can close right after its consumer took the last value without
+  being told the value was lost.
+- Waiting needs a fiber: FiberWorker tasks have one; elsewhere only the try
+  variants are usable.
+- A broadcast to a slow subscriber loses values by design.
 
-### Negative
-- Channels require Fiber context for send()/receive() blocking
-- BroadcastChannel may drop messages to slow subscribers
-- `null` is reserved as close sentinel (see ADR-003)
+## Alternatives Considered
 
-### ARFA 1.3
-- P2 (Reactive Flow): channels compose as typed streams
-- P3 (Adaptive): BufferedChannel adapts throughput via backpressure
+- **Check `isClosed()` after resuming (the 4.2 review).** Rejected: it
+  confuses "closed after delivery" with "closed before".
+- **Waiting through event-loop suspensions instead of raw fibers.**
+  Rejected for now: a suspension in {main} runs the loop, and channels must
+  refuse to wait there.
+- **Blocking broadcasts.** Rejected: one slow subscriber would stall all.
+
+## References
+
+- Go, "Channel types" and "Close".
+- ADR-003, ADR-005.
+- https://go.dev/ref/spec#Channel_types

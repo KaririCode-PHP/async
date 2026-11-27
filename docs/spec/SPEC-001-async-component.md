@@ -1,205 +1,415 @@
-# SPEC-001: KaririCode\Async V4.0 Component Specification
+# SPEC-001 — Async Component
 
-## 1. Purpose
+**Version:** 4.2.0
+**Date:** 2026-11-27
+**Status:** Normative
+**Implements:** ARFA 1.3 P2 (Composition), P3 (Adaptive Routing), P4
+(Protocol Agnosticism), P5 (Observability); ADR-001 to ADR-009
 
-Promise/A+ compliant async primitives, coroutine runners, cooperative
-worker pools, CSP channels, and ecosystem integration bridges for the
-KaririCode Framework.
+This specification replaces SPEC-001 to SPEC-003 of the 4.1 line. The key
+words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
-## 2. Dependencies
+## 1. Scope
 
-```
-kariricode/async-primitives ^4.0   → Retry, pool, timeout, metrics
-kariricode/eventloop    ^4.1   → Loop, Suspension, CancellationToken
-```
+kariricode/async composes asynchronous work on one kariricode/eventloop
+loop: Promises/A+ promises and their combinators, generator coroutines,
+CSP-style channels between fibers, a pool of fiber workers, and schedulers
+for queued, delayed, recurring and cron tasks. Optional bridges run PSR-16
+caches, PSR-14 dispatchers and kariricode/contract circuit breakers through
+promises. Everything runs on one thread: the package adds no parallelism,
+only interleaving at the points where a fiber waits.
 
-Zero duplication contract: Retry/Pool/Timeout live in AsyncPrimitives;
-EventLoop/Timer/Signal live in EventLoop. This package adds composition
-primitives that neither dependency provides.
+The loop comes from the caller, typed as the `EventLoop` contract. The
+package holds no process-wide loop and no static state.
 
-## 3. Architecture
+## 2. Types
 
-```
-┌───────────────────────────────────────────────────────────────────┐
-│                          Async V4.0                               │
-│  ┌──────────┐  ┌───────────┐  ┌────────┐  ┌──────────────────┐  │
-│  │ Promise  │  │ Coroutine │  │ Worker │  │    Channel       │  │
-│  │ Deferred │  │ AsyncRunner│  │ Pool   │  │ Buffered/Unbuf.  │  │
-│  │ Aggreg.  │  │ AwaitHelper│  │ Fiber  │  │ Broadcast/Iter.  │  │
-│  └────┬─────┘  └─────┬─────┘  └───┬────┘  └────────┬─────────┘  │
-│       │              │             │                │             │
-│  ┌────┴──────────────┴─────────────┴────────────────┴──────────┐ │
-│  │              Scheduler (Task + Cron)                         │ │
-│  └──────────────────────────┬──────────────────────────────────┘ │
-│                             │                                    │
-│  ┌──────────────────────────┴──────────────────────────────────┐ │
-│  │           Integration Bridges (ARFA, Cache, CB, Events)     │ │
-│  └─────────────────────────────────────────────────────────────┘ │
-└────────────────────────────────┬──────────────────────────────────┘
-                                 │ uses
-                    ┌────────────┴────────────┐
-                    │   EventLoop V4.1        │
-                    │   defer/delay/repeat    │
-                    │   getSuspension/cancel  │
-                    └────────────┬────────────┘
-                                 │ uses
-                    ┌────────────┴────────────┐
-                    │   AsyncPrimitives V4.0      │
-                    │   MetricsCollector      │
-                    │   TimeoutException      │
-                    └─────────────────────────┘
-```
+| Namespace | Type | Role |
+|---|---|---|
+| `Contract` | `Promise` | `then()`, `catch()`, `finally()`, `wait()` and the `$state` property (§3) |
+| `Contract` | `Awaitable` | Anything a coroutine can yield: `toPromise()` (§5) |
+| `Contract` | `Channel` | The channel operations (§6) |
+| `Contract` | `Worker` | `submit()`, `stop()`, `$id`, `$status` (§7) |
+| `Contract` | `Scheduler` | `schedule()`, `delay()`, `every()`, `cancel()`, `$pendingCount` (§8) |
+| `Core` | `Promise` | The `Promise` implementation (§3) |
+| `Core` | `Deferred` | A promise and the right to settle it, kept apart (§3.6) |
+| `Core` | `PromiseAggregator` | `all()`, `race()`, `any()`, `allSettled()` (§4) |
+| `Core` | `PromiseInspector` | `isPending()`, `isFulfilled()`, `isRejected()`, `isSettled()` |
+| `Coroutine` | `AsyncRunner` | `run()` and `parallel()` (§5) |
+| `Coroutine` | `GeneratorCoroutine` | A generator function as an `Awaitable` (§5) |
+| `Channel` | `UnbufferedChannel` | The rendezvous channel (§6.2) |
+| `Channel` | `BufferedChannel` | The channel with a fixed buffer (§6.3) |
+| `Channel` | `BroadcastChannel` | Lossy fan-out to subscribers (§6.4) |
+| `Channel` | `ChannelIterator` | `foreach` over a channel until it closes (§6.5) |
+| `Worker` | `FiberWorker` | One worker: each task in a fiber of its own (§7.1) |
+| `Worker` | `WorkerPool` | Least-loaded dispatch and a priority backlog (§7.2) |
+| `Worker` | `WorkerTask` | A backlog entry: the task, its deferred and its priority |
+| `Scheduler` | `TaskScheduler` | The `Scheduler` implementation (§8.1) |
+| `Scheduler` | `CronScheduler` | Tasks on cron expressions (§8.2) |
+| `Scheduler` | `CronExpression` | A parsed five-field expression (§8.3) |
+| `Integration` | `ArfaAsyncProcessor` | Sequential and parallel steps (§9.1) |
+| `Integration` | `CacheIntegration` | A PSR-16 cache through promises (§9.2) |
+| `Integration` | `EventDispatchBridge` | A PSR-14 dispatch through a promise (§9.3) |
+| `Integration` | `CircuitBreakerBridge` | Operations under a `ManualCircuitBreaker` (§9.4) |
+| `Provider` | `AsyncServiceProvider` | The container bindings (§10) |
+| `ValueObject` | `AsyncConfiguration` | `maxWorkers` and `broadcastBufferCapacity` (§10) |
+| `ValueObject` | `TaskDescriptor` | A scheduled task's id, priority, time and interval |
+| `Enum` | `PromiseState` | `Pending`, `Fulfilled`, `Rejected` |
+| `Enum` | `TaskPriority` | `Critical` (0) to `Idle` (4) |
+| `Enum` | `WorkerStatus` | `Idle`, `Running`, `Stopped` |
+| `Exception` | `AsCode` | The codes of block 3000–3049, prefix AS (§11) |
+| `Exception` | `InvalidConfigurationException` | Configuration: a value out of range (3002, 3024, 3040) |
+| `Exception` | `PromiseMisuseException` | Configuration: 3012, 3015, 3016 |
+| `Exception` | `ChannelMisuseException` | Configuration: 3020 to 3023 |
+| `Exception` | `WorkerMisuseException` | Configuration: a stopped worker or pool (3032) |
+| `Exception` | `WorkerCapacityException` | Runtime: a worker at its fiber limit (3030) |
+| `Exception` | `AggregateException` | Runtime: every promise of `any()` rejected (3014) |
 
-## 4. Subsystems
+## 3. Promises
 
-### 4.1 Promise/A+ (Core/)
+### 3.1 States
 
-Full spec compliance per Promises/A+ 1.1:
-- §2.1: Three states (Pending → Fulfilled | Rejected), irreversible
-- §2.2: `then()` returns a new promise; chaining composes transformations
-- §2.3: Resolution procedure handles self-reference, promise adoption,
-  thenable interop, and plain value fulfillment
+A promise is `Pending`, then `Fulfilled` with a value or `Rejected` with a
+`Throwable`, once. Later calls of `resolve()` and `reject()` MUST be
+ignored. `$state` reads the state.
 
-Key classes: `Promise`, `Deferred`, `PromiseAggregator`, `PromiseInspector`,
-`AggregateException`
+### 3.2 Resolution (Promises/A+ §2.3)
 
-ADR: [ADR-001](../adr/ADR-001-independent-promise.md)
-SPEC: [SPEC-002](SPEC-002-promise-compliance.md)
+`resolve($value)` on a pending promise:
 
-### 4.2 Coroutine (Coroutine/)
+1. `$value` is the promise itself: it rejects with
+   `PromiseMisuseException` (3012).
+2. `$value` is a `Contract\Promise`: the promise adopts its state when it
+   settles.
+3. `$value` is an object with a `then()` method: `then()` is called once
+   with two callbacks. The first call of either counts, a fulfilment that
+   adopts a promise still pending included; later calls are ignored. If
+   `then()` throws before a callback was called, the promise rejects with
+   what it threw.
+4. Anything else fulfils the promise.
 
-Generator-based async/await pattern:
-- `AsyncRunner::run()` drives a generator; `yield Promise` → resolved value
-- `Promise::delay()` / `defer()` / `parallel()` for common patterns
-- `GeneratorCoroutine` wraps generators as `Awaitable` for nesting
+The type of the final value is the caller's promise: PHP cannot check it.
 
-### 4.3 Worker (Worker/)
+### 3.3 Handlers (§2.2)
 
-Fiber-based cooperative worker pool:
-- `FiberWorker`: single worker with bounded concurrent fibers
-- `WorkerPool`: least-loaded dispatch across N workers
-- Priority backlog (`SplPriorityQueue`) when all workers at capacity
+`then($onFulfilled, $onRejected)` returns a new promise. When the promise
+settles, the matching handler runs and the new promise resolves with what
+it returns, or rejects with what it throws. A missing handler passes the
+outcome on unchanged. `catch()` is `then(null, $onRejected)`; `finally()`
+runs its callback on either outcome and passes the outcome on, or rejects
+with what the callback throws.
 
-ADR: [ADR-004](../adr/ADR-004-worker-pool-strategy.md)
+With a loop, handlers MUST run in deferred callbacks, after the code that
+registered or settled them, even on a promise already settled (§2.2.4).
+Without a loop they run synchronously when the promise settles.
 
-### 4.4 Channel (Channel/)
+A rejection that no handler takes is dropped. There is no unhandled
+rejection report.
 
-CSP-style inter-coroutine communication:
-- `UnbufferedChannel`: strict rendezvous (Go-style)
-- `BufferedChannel`: FIFO with configurable capacity + backpressure
-- `BroadcastChannel`: fan-out to multiple subscribers (lossy)
-- `ChannelIterator`: `foreach` consumption until closed
+### 3.4 Waiting (ADR-006)
 
-ADR: [ADR-002](../adr/ADR-002-csp-channels.md),
-     [ADR-003](../adr/ADR-003-null-sentinel-protocol.md)
-SPEC: [SPEC-003](SPEC-003-channel-contract.md)
+`wait()` returns the value of a fulfilled promise and throws the reason of
+a rejected one. On a pending promise:
 
-### 4.5 Scheduler (Scheduler/)
+| Where | What happens |
+|---|---|
+| In a fiber | the fiber is suspended until the promise settles; the loop and other fibers go on |
+| In `{main}`, outside the loop | the loop runs until the promise settles |
+| In a loop callback, outside a fiber | kariricode/eventloop throws `LoopMisuseException` (2002) |
+| In `{main}`, and the loop runs out of work first | `LoopMisuseException` (2003): nothing could settle the promise |
+| Without a loop | `PromiseMisuseException` (3015), at once |
 
-Task scheduling backed by EventLoop timers:
-- `TaskScheduler`: immediate (`defer`), delayed, recurring tasks
-- `CronScheduler`: 5-field cron expressions, self-contained parser
+### 3.5 Factories
 
-### 4.6 Integration (Integration/)
+`Promise::resolved($value, $loop)` and `Promise::rejected($reason, $loop)`
+return settled promises. `Promise::delay($seconds, $loop)` fulfils with
+null after `$seconds`; `Promise::defer($callable, $loop)` calls `$callable`
+on the next tick and settles with its result or failure.
 
-Ecosystem bridges:
-- `ArfaAsyncProcessor`: sequential/parallel ARFA pipeline steps
-- `CacheIntegration`: async PSR-16 wrapper
-- `CircuitBreakerBridge`: runs sync or promise-returning operations under a contract `ManualCircuitBreaker` (permit protocol, settled once; timeout recorded as a failure)
-- `EventDispatchBridge`: async PSR-14 event dispatch
+### 3.6 Deferred
 
-## 5. Error Code Allocation
+`Deferred` holds a promise (`$promise`) and settles it with `resolve()` and
+`reject()`. Code that produces a value keeps the deferred; code that waits
+for it gets only the promise.
 
-Added in 4.1.0: 3015 `PromiseException::waitWithoutLoop()`, 3016 `emptyAggregate()`, 3023 `ChannelException::outsideFiber()`, 3024 `invalidCapacity()`.
+## 4. Combinators
 
-| Range       | Subsystem          | Codes                                    |
-|-------------|--------------------|------------------------------------------|
-| 3000–3009   | Async lifecycle    | 3002 invalidValue (3001 retired in 4.2.0) |
-| 3010–3019   | Promise            | 3010 alreadySettled, 3011 notSettled,     |
-|             |                    | 3012 resolutionCycle, 3013 unhandled,     |
-|             |                    | 3014 aggregate, 3015 waitTimeout          |
-| 3020–3029   | Channel            | 3020 closed, 3021 bufferFull, 3022 empty, 3023 outsideFiber, 3024 invalidCapacity |
-| 3030–3039   | Worker             | 3030 poolExhausted, 3031 workerCrashed,   |
-|             |                    | 3032 alreadyStopped                       |
-| 3040–3049   | Task/Scheduler     | 3040 invalidCron, 3041 notRunning,        |
-|             |                    | 3042 executionTimeout                     |
+| Method | Fulfils | Rejects | Empty input |
+|---|---|---|---|
+| `all()` | with every value, when all fulfil | with the first rejection | `[]` |
+| `race()` | like the first promise to settle | like the first promise to settle | never settles |
+| `any()` | with the first fulfilment | with `AggregateException` (3014) when all reject | `PromiseMisuseException` (3016) |
+| `allSettled()` | with `['status' => 'fulfilled', 'value' => …]` or `['status' => 'rejected', 'reason' => …]` for each | never | `[]` |
 
-Non-overlapping with AsyncPrimitives (1000–1499) and EventLoop (2000–2499).
+Results MUST keep the input's keys and order, whatever order the promises
+settle in. `AggregateException::$reasons` lists the reasons in input order
+and chains the first. Inputs are arrays or iterators; a key a generator
+repeats keeps its last promise. Settlements after the result is decided
+change nothing.
 
-## 6. EventLoop Contract Usage
+## 5. Coroutines
 
-Only 5 methods from the EventLoop contract are used:
+`AsyncRunner::run($coroutine, $loop)` calls `$coroutine`. A generator is
+driven: each value it yields is awaited — a `Contract\Promise`, an
+`Awaitable` through `toPromise()`, or any other value, which counts as
+already fulfilled — and the outcome is sent back into it, or the reason
+thrown into it. The returned promise settles with what the generator
+returns or throws, and rejects if a yielded `Awaitable` cannot produce its
+promise. A callable that returns anything but a generator fulfils the
+promise with it; one that throws rejects it.
 
-| Method           | Used by                                       |
-|------------------|-----------------------------------------------|
-| `defer()`        | Promise handler dispatch, Worker task start,  |
-|                  | Scheduler immediate, Channel Fiber resume     |
-| `delay()`        | AwaitHelper::sleep, TaskScheduler::delay,      |
-|                  | CircuitBreakerBridge timeout guard            |
-| `repeat()`       | TaskScheduler::every, CronScheduler tick      |
-| `cancel()`       | TaskScheduler::cancel, CronScheduler::stop,    |
-|                  | CircuitBreakerBridge timeout cleanup          |
-| `createSuspension()`| Promise::wait() blocking                      |
+With a loop, each step after the first runs from the settlement of what was
+yielded; without one, steps nest synchronously, so a generator that yields
+many times needs a loop.
 
-## 7. ARFA 1.3 Compliance
+`AsyncRunner::parallel($coroutines, $loop)` runs several coroutines at once
+and combines them as `all()` does: results keyed like the input, or the
+first failure.
 
-| Principle | How                                                    |
-|-----------|--------------------------------------------------------|
-| P1        | ValueObjects readonly, PromiseState irreversible       |
-| P2        | Promise chaining, coroutine composition, aggregators   |
-| P3        | WorkerPool least-loaded dispatch, backpressure channels|
-| P4        | EventLoop contract abstraction, PSR bridges            |
-| P5        | MetricsCollector in WorkerPool, domain events          |
+`GeneratorCoroutine` wraps a generator function as an `Awaitable`. Each
+`toPromise()` starts a new run.
 
-## 8. File Inventory
+## 6. Channels (ADR-002, ADR-003)
 
-41 source files, 13 test files, ~4,900 LoC total.
+### 6.1 The contract
 
-| Directory        | Files | Responsibility                            |
-|------------------|:-----:|-------------------------------------------|
-| Contract/        |   5   | Promise, Awaitable, Channel, Worker, Sched|
-| Core/            |   5   | Promise, Deferred, Aggregator, Inspector  |
-| Coroutine/       |   3   | AsyncRunner, AwaitHelper, GeneratorCo     |
-| Channel/         |   4   | Unbuffered, Buffered, Broadcast, Iterator |
-| Worker/          |   3   | FiberWorker, WorkerPool, WorkerTask       |
-| Scheduler/       |   2   | TaskScheduler, CronScheduler              |
-| Integration/     |   4   | ARFA, Cache, CircuitBreaker, EventDispatch|
-| Enum/            |   3   | PromiseState, TaskPriority, WorkerStatus  |
-| ValueObject/     |   2   | AsyncConfiguration, TaskDescriptor        |
-| Exception/       |   5   | Base + 4 domain exceptions                |
-| Provider/        |   1   | AsyncServiceProvider                      |
+| Operation | Behaviour |
+|---|---|
+| `send($value)` | hands the value over; MAY suspend the calling fiber until it is taken or there is room |
+| `receive()` | takes a value; MAY suspend the calling fiber until one comes; null once the channel is closed and drained |
+| `trySend($value)` | hands the value over if it can at once; `false` otherwise or on a closed channel |
+| `tryReceive(&$value)` | takes a value if one is there at once; `false` otherwise |
+| `close()` | no more values; waiting receivers get null, waiting senders throw 3020 |
+| `isClosed()`, `isEmpty()`, `count()` | the state: closed, nothing to take, values buffered |
 
-## 9. Cross-Library Trade-offs and Integration Gaps
+Rules:
 
-### 9.1 CancellationToken not propagated
+- Null is the close signal, so `send(null)` and `trySend(null)` MUST throw
+  `ChannelMisuseException` (3022).
+- An operation that would wait outside a fiber throws 3023 — except a full
+  buffer, which throws 3021 and names `trySend()`.
+- `send()` on a closed channel throws 3020, and so does a `send()` still
+  waiting when the channel closes. A value taken before `close()` counts as
+  delivered: its sender returns normally.
+- A fiber resumed by another operation is resumed through a deferred
+  callback, not inside the operation.
 
-EventLoop V4.1 provides a full cancellation subsystem (CancellationToken,
-CancellationSource, TimeoutCancellation, CompositeCancellation). This
-component does not currently integrate with it. Promise chains,
-channels, and workers have no cooperative cancellation mechanism
-beyond channel close() and worker stop().
+### 6.2 UnbufferedChannel
 
-Future work: accept `CancellationToken` in `WorkerPool::submit()`,
-`Scheduler::schedule()`, and `Promise::delay()` to enable
-structured cancellation across async boundaries.
+No buffer: a value passes from a sender to a receiver directly. `send()`
+with a receiver waiting hands the value over and returns; without one it
+waits. `trySend()` succeeds only with a receiver waiting, `tryReceive()`
+only with a sender waiting. `count()` is always 0; `isEmpty()` is false
+while a sender waits.
 
-### 9.2 Future (EventLoop) vs Promise (Async)
+### 6.3 BufferedChannel
 
-EventLoop provides `Future<T>` / `Deferred<T>` as a simple single-callback
-settlement primitive. This component implements full Promise/A+ with
-chaining and aggregation (see ADR-001). The two types coexist:
-Future is internal to EventLoop; Promise is the public composition API.
+A first-in first-out buffer of `capacity` values, 1 or more (3024).
+`send()` gives a value to a waiting receiver, or buffers it, or waits for
+room. Taking a value from a full buffer moves the oldest waiting sender's
+value into the buffer and lets that sender return. Values buffered before
+`close()` can still be received.
 
-### 9.3 Sync resilience (AsyncPrimitives) not bridged
+### 6.4 BroadcastChannel
 
-AsyncPrimitives provides RetryExecutor, PromiseTimeout, and PromiseFallback
-for synchronous resilience patterns. This component bridges only
-CircuitBreaker, Cache (PSR-16), and EventDispatcher (PSR-14). Async
-retry is naturally handled via coroutine loops with Promise::delay()
-rather than wrapping sync retry primitives.
+`subscribe()` returns a `BufferedChannel` of `subscriberBufferCapacity`
+values (64 by default) that receives every later `send()`. `send()` offers
+the value to each subscriber with `trySend()` and returns how many took
+it: a subscriber whose buffer is full misses it. Null is refused before any
+subscriber sees it (3022). A subscriber closed by its owner is dropped at
+the next `send()`; `unsubscribe()` drops and closes one, and ignores a
+channel that is not a subscriber. `close()` closes every subscriber;
+`send()` and `subscribe()` after it throw 3020.
 
-### 9.4 Time unit convention
+### 6.5 ChannelIterator
 
-AsyncPrimitives uses `int $milliseconds` for runtime-level APIs. EventLoop
-and this component use `float $seconds` following PHP/Revolt conventions.
-Callers bridging between layers should convert: `$ms = (int)($sec * 1000)`.
+`foreach (new ChannelIterator($channel) as $index => $value)` receives
+until the channel is closed and drained, keyed 0, 1, 2… It waits like
+`receive()`, so it runs in a fiber unless values are already there.
+
+## 7. Workers (ADR-004)
+
+### 7.1 FiberWorker
+
+`submit($task)` reserves one of `maxConcurrentFibers` slots (16 by
+default, 1 or more: 3002) and starts the task in a fiber of its own on the
+next tick; the promise settles with the task's result or failure. A task
+MAY wait on channels, promises and loop suspensions while other tasks run.
+Past the limit `submit()` throws `WorkerCapacityException` (3030); after
+`stop()` it throws `WorkerMisuseException` (3032), and tasks in flight
+finish.
+
+The status is `Running` while a fiber is in flight, `Idle` when the last
+one ends, and stays `Stopped` after `stop()`. A fiber that nothing can
+resume any more frees its slot when PHP destroys it; its promise never
+settles.
+
+### 7.2 WorkerPool
+
+`workerCount` workers (4 by default, 1 or more) of `maxFibersPerWorker`
+fibers each (16). `submit($task, $priority)` gives the task to the worker
+with the fewest fibers in flight. When every worker is full the task waits
+in a backlog, which a finished task — fulfilled or rejected — drains: by
+priority, `Critical` first, then in submission order.
+
+`shutdown()` rejects the backlog with 3032 and makes later `submit()`
+calls throw it; tasks in flight finish. `$totalSubmitted`,
+`$totalCompleted`, `$totalFailed` and `$backlogSize` count the work, and an
+optional `MetricsCollector` receives each task's latency, in milliseconds,
+as `async.worker.task`.
+
+## 8. Scheduling
+
+### 8.1 TaskScheduler
+
+| Method | Behaviour |
+|---|---|
+| `schedule($task, $priority)` | runs the task on the next tick; the promise settles with its result or failure |
+| `delay($task, $seconds)` | runs it once after `$seconds` (0 or more, finite: kariricode/eventloop 2100) |
+| `every($task, $seconds)` | runs it every `$seconds` (above 0, finite: 3002) until cancelled |
+| `cancel($descriptor)` | stops a delayed or recurring task; an unknown descriptor is ignored |
+
+Tasks queued before a tick runs execute by priority, then in submission
+order; a task scheduled while a batch runs waits for the next batch, so
+none starves. Each batch takes one deferred callback.
+
+`delay()` and `every()` tasks have no promise. Their failures go to the
+`onError` callback given to the constructor, with the task's descriptor,
+or are rethrown to the loop, which hands them to its error handler
+(`EventLoop::handleErrorsWith()`) or rethrows them from `run()`. A failing
+`every()` task keeps its schedule.
+
+`$pendingCount` counts the tasks queued, delayed or recurring that have not
+started; a recurring task counts until it is cancelled. Descriptor ids are
+`task-1`, `task-2`… per scheduler.
+
+### 8.2 CronScheduler (ADR-007)
+
+`register($expression, $task)` validates the expression (3040) and returns
+a descriptor (`cron-1`, `cron-2`…); `unregister()` removes it. `start()`
+registers one repeating timer of `pollIntervalSeconds` (above 0 and at most
+60: 3002), and `stop()` cancels it; both are idempotent. Each poll reads the
+PSR-20 clock in UTC, and once per minute since the epoch runs the tasks
+whose expression matches, each in a deferred callback. A minute in which
+no poll ran is not caught up. Failures go to `onError` or the loop, as in
+§8.1.
+
+### 8.3 CronExpression
+
+Five fields separated by spaces: minute (0–59), hour (0–23), day of month
+(1–31), month (1–12), day of week (0–7, where 0 and 7 are Sunday). Each
+field is a comma-separated list of `*`, `a`, `a-b`, `*/n`, `a-b/n` and
+`a/n` (from `a` to the end of the field). Names (`MON`, `JAN`), a sixth
+field, values out of range, ranges that go down and steps of 0 throw 3040
+with the field named. As in Vixie cron, when both day fields are restricted
+a day matches if either does. `matches($moment)` reads `$moment` in its own
+time zone.
+
+## 9. Integrations (ADR-008)
+
+Each bridge runs its work in a deferred callback and settles a promise with
+the result or the failure.
+
+### 9.1 ArfaAsyncProcessor
+
+`executeSequential($input, $steps)` passes each step's output to the next
+and fulfils with the last one; a failure skips the remaining steps.
+`executeParallel($input, $steps)` gives every step the same input and
+combines them as `all()` does. `wrapStep($step)` runs one step.
+
+### 9.2 CacheIntegration
+
+`getAsync()`, `storeAsync()`, `deleteAsync()` and `remember()` over a
+`Psr\SimpleCache\CacheInterface`. `remember()` computes and stores the value
+only on a miss.
+
+### 9.3 EventDispatchBridge
+
+`dispatchAsync($event)` dispatches through a
+`Psr\EventDispatcher\EventDispatcherInterface` and fulfils with the event;
+a listener's failure rejects.
+
+### 9.4 CircuitBreakerBridge
+
+Runs an operation, synchronous or returning a promise, under a
+`KaririCode\Contract\Resilience\ManualCircuitBreaker`:
+
+1. The timeout (above 0, finite: 3002) is checked first, so a refused call
+   never holds a permit.
+2. `acquirePermit()`; a refusal rejects with the breaker's
+   `CallNotPermittedException`, and the operation does not run.
+3. The operation runs on the next tick. Its value, or the fulfilment of the
+   promise it returns, records a success; a throw or a rejection records a
+   failure; the timeout firing first records a failure and rejects with
+   kariricode/async-primitives' `TimeoutException`. The permit is settled
+   exactly once; an outcome after the timeout is dropped, and an operation
+   whose turn comes after the timeout does not run.
+
+`isOpen()` is advisory: admission is the permit's.
+
+## 10. Service provider
+
+`AsyncServiceProvider::register()` binds, as singletons on the container's
+`EventLoop` binding: `PromiseAggregator`, `WorkerPool` (`maxWorkers`
+workers), `TaskScheduler`, `CronScheduler`, `ArfaAsyncProcessor` and
+`BroadcastChannel` (`broadcastBufferCapacity`). The `Scheduler` contract
+resolves the `TaskScheduler` binding. Without an `EventLoop` binding it adds
+one from `LoopFactory`, which the application must run. A binding that
+resolves to the wrong type throws 3002 when a service is first resolved.
+`register()` resolves nothing; `boot()` does nothing.
+
+`AsyncConfiguration` takes `maxWorkers` (4) and `broadcastBufferCapacity`
+(64), each 1 or more (3002).
+
+## 11. Exceptions (ADR-005)
+
+Every exception is final, implements one kariricode/contract family through
+a kariricode/exception base, and is built by a named constructor. Messages
+are fixed text prefixed `[AS_<code>]`; values from the caller go through
+`quote()`.
+
+| Code | Case | Exception | Family |
+|---|---|---|---|
+| 3002 | `InvalidConfiguration` | `InvalidConfigurationException::invalidValue()` | Configuration |
+| 3012 | `ResolvedWithItself` | `PromiseMisuseException::resolvedWithItself()` | Configuration |
+| 3014 | `AllRejected` | `AggregateException::allRejected()` | Runtime |
+| 3015 | `WaitWithoutLoop` | `PromiseMisuseException::waitWithoutLoop()` | Configuration |
+| 3016 | `NothingToAwait` | `PromiseMisuseException::nothingToAwait()` | Configuration |
+| 3020 | `ChannelClosed` | `ChannelMisuseException::closed()` | Configuration |
+| 3021 | `ChannelFull` | `ChannelMisuseException::full()` | Configuration |
+| 3022 | `NullSent` | `ChannelMisuseException::nullSent()` | Configuration |
+| 3023 | `OutsideFiber` | `ChannelMisuseException::outsideFiber()` | Configuration |
+| 3024 | `InvalidCapacity` | `InvalidConfigurationException::invalidCapacity()` | Configuration |
+| 3030 | `WorkerAtCapacity` | `WorkerCapacityException::atCapacity()` | Runtime |
+| 3032 | `WorkerStopped` | `WorkerMisuseException::stopped()` | Configuration |
+| 3040 | `InvalidCronExpression` | `InvalidConfigurationException::invalidCronExpression()` | Configuration |
+
+The block is 3000–3049: 3000–3009 configuration, 3010–3019 promises,
+3020–3029 channels, 3030–3039 workers, 3040–3049 scheduling. From 4.2.0
+on a code MUST NOT be renumbered or reused; a new one takes the next free
+number in its range (ADR-005). Failures that
+come from other packages keep their own codes: kariricode/eventloop's
+`LoopMisuseException` (2002, 2003, and 2100 for an invalid delay),
+kariricode/async-primitives' `TimeoutException`, the breaker's
+`CallNotPermittedException`.
+
+## 12. Event loop use
+
+| Method | Used by |
+|---|---|
+| `defer()` | promise handlers, `Promise::defer()`, worker task starts, scheduler batches, cron tasks, bridges |
+| `delay()` | `Promise::delay()`, `TaskScheduler::delay()`, the breaker's timeout |
+| `repeat()` | `TaskScheduler::every()`, the cron poll |
+| `cancel()` | `TaskScheduler::cancel()`, `CronScheduler::stop()`, the breaker's timeout |
+| `createSuspension()` | `Promise::wait()` |
+
+## 13. Limits
+
+- **Cancellation.** kariricode/eventloop's cancellation tokens are not
+  threaded through promises, workers or schedulers: a promise cannot be
+  cancelled, and a timed-out operation is not interrupted.
+- **One thread.** A task that blocks without waiting on the loop (CPU work,
+  blocking I/O) stalls every fiber.
+- **Units.** Durations are float seconds, as in kariricode/eventloop;
+  latencies reported to metrics are milliseconds, as in
+  kariricode/async-primitives.
