@@ -8,41 +8,66 @@ use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Enum\PromiseState;
 
 /**
- * Non-blocking inspection of promise state for diagnostics and testing.
+ * Reads where a promise stands without waiting for it or changing it, for
+ * diagnostics and tests.
  *
- * Does not alter the promise's state or trigger any side effects.
+ * Preconditions: none; the answer can change as soon as the loop runs.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
  *
  * Example:
  *
  *     use KaririCode\Async\Core\PromiseInspector;
  *
  *     if (PromiseInspector::isPending($promise)) {
- *         error_log('still waiting');
+ *         $logger->debug('still waiting');
  *     }
+ *
+ * References: ADR-001 (Independent Promise/A+ Implementation).
+ *
+ * @see https://promisesaplus.com/#promise-states
  *
  * @since 4.0.0
  */
 final class PromiseInspector
 {
-    /** @param PromiseContract<mixed> $promise */
+    /**
+     * @template TValue
+     *
+     * @param PromiseContract<TValue> $promise
+     */
     public static function isPending(PromiseContract $promise): bool
     {
         return $promise->state === PromiseState::Pending;
     }
 
-    /** @param PromiseContract<mixed> $promise */
+    /**
+     * @template TValue
+     *
+     * @param PromiseContract<TValue> $promise
+     */
     public static function isFulfilled(PromiseContract $promise): bool
     {
         return $promise->state === PromiseState::Fulfilled;
     }
 
-    /** @param PromiseContract<mixed> $promise */
+    /**
+     * @template TValue
+     *
+     * @param PromiseContract<TValue> $promise
+     */
     public static function isRejected(PromiseContract $promise): bool
     {
         return $promise->state === PromiseState::Rejected;
     }
 
-    /** @param PromiseContract<mixed> $promise */
+    /**
+     * @template TValue
+     *
+     * @param PromiseContract<TValue> $promise
+     */
     public static function isSettled(PromiseContract $promise): bool
     {
         return $promise->state->isSettled();

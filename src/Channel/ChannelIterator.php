@@ -7,22 +7,30 @@ namespace KaririCode\Async\Channel;
 use KaririCode\Async\Contract\Channel;
 
 /**
- * Iterator adapter for channels, enabling foreach consumption.
+ * Lets foreach consume a channel: each iteration receives the next value,
+ * and iteration ends when the channel is closed and drained.
  *
- * Iterates until the channel is closed and drained (receive() returns null).
- * Must be used from within a Fiber context.
+ * Preconditions: iterate inside a fiber whenever a receive may wait — the
+ * channel throws 3023 otherwise; the keys count from 0.
  *
- * Relies on the null sentinel protocol (ADR-003): receive() returns null
- * only when closed + drained. Sending null through the channel will cause
- * premature iteration termination.
+ * Thread-safety: one loop; iterate from one fiber.
  *
- * Usage:
- *   foreach (new ChannelIterator($channel) as $index => $value) {
- *       process($value);
- *   }
+ * Side effects: each step calls receive(), which may suspend the calling
+ * fiber.
  *
- * References: ADR-002 (CSP-Style Channels for Inter-Coroutine
- * Communication).
+ * Example:
+ *
+ *     use KaririCode\Async\Channel\ChannelIterator;
+ *
+ *     // inside a fiber, a FiberWorker task say
+ *     foreach (new ChannelIterator($jobs) as $job) {
+ *         handle($job);
+ *     }
+ *
+ * References: ADR-002 (CSP-Style Channels); ADR-003 (Null Sentinel
+ * Protocol).
+ *
+ * @see https://www.php.net/manual/en/class.iteratoraggregate.php
  *
  * @template TValue Never null: null signals a closed channel (ADR-003)
  *
@@ -45,8 +53,6 @@ final class ChannelIterator implements \IteratorAggregate
     #[\Override]
     public function getIterator(): \Generator
     {
-        $index = 0;
-
         while (true) {
             $value = $this->channel->receive();
 
@@ -56,8 +62,7 @@ final class ChannelIterator implements \IteratorAggregate
             }
 
             /** @var TValue $value null only signals closure (ADR-003) */
-            yield $index => $value;
-            ++$index;
+            yield $value; // keyed 0, 1, 2… by the generator
         }
     }
 }

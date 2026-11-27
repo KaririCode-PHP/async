@@ -10,10 +10,16 @@ use KaririCode\EventLoop\Contract\EventLoop;
 use Psr\SimpleCache\CacheInterface;
 
 /**
- * Async wrapper for PSR-16 SimpleCache operations.
+ * Runs PSR-16 cache calls in deferred callbacks and returns promises of
+ * their results, so a caller on the loop hands the call over instead of
+ * making it inline.
  *
- * Wraps synchronous cache calls in deferred promises so they execute
- * on the next event-loop tick without blocking the current fiber.
+ * Preconditions: the cache's own calls still block when they run — this
+ * moves them to a later tick, it does not make them non-blocking.
+ * remember() treats a cached null as a miss, since PSR-16 get() cannot
+ * tell them apart.
+ *
+ * Thread-safety: one loop; the cache calls run in its callbacks.
  *
  * Side effects: reads and writes the PSR-16 cache on the loop's next tick;
  * remember() computes and stores a missing value.
@@ -25,6 +31,10 @@ use Psr\SimpleCache\CacheInterface;
  *     $cache = new CacheIntegration($psr16Cache, $loop);
  *     $cache->remember('rates', static fn (): array => $client->fetchRates(), ttl: 300)
  *         ->then(static fn (array $rates) => render($rates));
+ *
+ * References: PSR-16; ADR-008 (Optional PSR Integrations).
+ *
+ * @see https://www.php-fig.org/psr/psr-16/
  *
  * @since 4.0.0
  */
@@ -61,7 +71,7 @@ final class CacheIntegration
     /**
      * @return PromiseContract<bool>
      */
-    public function setAsync(string $key, mixed $value, ?int $ttl = null): PromiseContract
+    public function storeAsync(string $key, mixed $value, ?int $ttl = null): PromiseContract
     {
         /** @var Deferred<bool> $deferred */
         $deferred = new Deferred($this->loop);

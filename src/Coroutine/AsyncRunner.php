@@ -12,21 +12,35 @@ use KaririCode\Async\Core\PromiseAggregator;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * Coroutine runner that enables async/await-style programming with generators.
+ * Drives a generator as a coroutine: each value it yields is awaited — a
+ * promise, an Awaitable, or a plain value taken as already fulfilled — and
+ * the result is sent back into it, or the rejection thrown into it. The
+ * returned promise settles with what the generator returns or throws.
  *
- * A generator that yields Promises or Awaitables is automatically driven:
- * each yielded value is awaited, and the resolved value is sent back
- * to the generator. If a yielded promise rejects, the exception is
- * thrown into the generator.
+ * Preconditions: the callable returns a Generator, or any other value,
+ * which fulfils the promise at once. With a loop each step runs in a
+ * deferred callback; without one, steps run synchronously, one inside the
+ * other, so a generator that yields many times needs a loop.
  *
- * Usage:
- *   $result = AsyncRunner::run(function () {
- *       $user = yield $fetchUser(42);
- *       $posts = yield $fetchPosts($user->id);
- *       return $posts;
- *   }, $loop);
+ * Thread-safety: one loop; the generator runs in its callbacks.
  *
- *   // $result is a Promise<mixed>
+ * Side effects: calls the coroutine and resumes it from the event loop as
+ * the yielded promises settle.
+ *
+ * Example:
+ *
+ *     use KaririCode\Async\Coroutine\AsyncRunner;
+ *
+ *     AsyncRunner::run(static function () use ($users, $orders): \Generator {
+ *         $user = yield $users->findAsync(42);
+ *
+ *         return yield $orders->forUserAsync($user->id);
+ *     }, $loop)->then(static fn (array $orders) => print count($orders) . "\n");
+ *
+ * References: ADR-001 (Independent Promise/A+ Implementation); PHP manual,
+ * Generators.
+ *
+ * @see https://www.php.net/manual/en/language.generators.php
  *
  * @since 4.0.0
  */
@@ -67,27 +81,24 @@ final class AsyncRunner
     private static function step(\Closure $resume, \Generator $generator, Deferred $deferred, ?EventLoop $loop): void
     {
         try {
+            /** @var mixed $yielded a promise, an awaitable or a plain value */
             $yielded = $resume();
+
+            if ($generator->valid()) {
+                self::toPromise($yielded, $loop)->then(
+                    static function (mixed $value) use ($generator, $deferred, $loop): void {
+                        self::step(static fn(): mixed => $generator->send($value), $generator, $deferred, $loop);
+                    },
+                    static function (\Throwable $reason) use ($generator, $deferred, $loop): void {
+                        self::step(static fn(): mixed => $generator->throw($reason), $generator, $deferred, $loop);
+                    },
+                );
+            } else {
+                $deferred->resolve($generator->getReturn());
+            }
         } catch (\Throwable $e) {
-            $deferred->reject($e);
-
-            return;
+            $deferred->reject($e); // the coroutine threw, or what it yielded could not be awaited
         }
-
-        if (!$generator->valid()) {
-            $deferred->resolve($generator->getReturn());
-
-            return;
-        }
-
-        self::toPromise($yielded, $loop)->then(
-            static function (mixed $value) use ($generator, $deferred, $loop): void {
-                self::step(static fn(): mixed => $generator->send($value), $generator, $deferred, $loop);
-            },
-            static function (\Throwable $reason) use ($generator, $deferred, $loop): void {
-                self::step(static fn(): mixed => $generator->throw($reason), $generator, $deferred, $loop);
-            },
-        );
     }
 
     /**

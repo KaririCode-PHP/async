@@ -8,10 +8,9 @@ use KaririCode\Async\Enum\TaskPriority;
 use KaririCode\Async\ValueObject\TaskDescriptor;
 
 /**
- * Task scheduler contract for deferred and periodic execution.
- *
- * Supports one-shot deferred tasks, periodic (interval) tasks,
- * cron-scheduled tasks, and priority-based ordering.
+ * Schedules work on the loop: once on the next tick by priority, once
+ * after a delay, or every interval, with a descriptor to cancel the timed
+ * ones.
  *
  * Preconditions: delays and intervals are in seconds; tasks run from the
  * loop, so nothing happens until it runs; cancel() takes the descriptor the
@@ -22,8 +21,6 @@ use KaririCode\Async\ValueObject\TaskDescriptor;
  * Side effects: scheduling registers callbacks or timers on the event loop;
  * tasks run later, from the loop.
  *
- * References: ADR-001 (Independent Promise/A+ Implementation).
- *
  * Example:
  *
  *     use KaririCode\Async\Enum\TaskPriority;
@@ -31,6 +28,10 @@ use KaririCode\Async\ValueObject\TaskDescriptor;
  *     $scheduler->schedule(static fn () => warmCache(), TaskPriority::High);
  *     $heartbeat = $scheduler->every(static fn () => ping(), 30.0);
  *     $scheduler->delay(static fn () => $scheduler->cancel($heartbeat), 300.0); // stop after five minutes
+ *
+ * References: ADR-006 (Waiting and Errors on kariricode/eventloop 4.2).
+ *
+ * @see https://github.com/KaririCode-PHP/eventloop
  *
  * @since 4.0.0
  */

@@ -10,10 +10,15 @@ use KaririCode\EventLoop\Contract\EventLoop;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
- * Async bridge for PSR-14 event dispatching.
+ * Dispatches a PSR-14 event in a deferred callback and returns a promise
+ * of the dispatched event, so a caller on the loop hands the dispatch over
+ * instead of running the listeners inline.
  *
- * Wraps synchronous event dispatch in a deferred promise so listeners
- * execute on the next loop tick without blocking the current context.
+ * Preconditions: the event is any object (PSR-14); the listeners still run
+ * synchronously, one after another, on the later tick; a listener that
+ * throws rejects the promise.
+ *
+ * Thread-safety: one loop; the listeners run in its callbacks.
  *
  * Side effects: dispatches the event to the PSR-14 dispatcher on the loop's
  * next tick; listeners run there.
@@ -24,6 +29,10 @@ use Psr\EventDispatcher\EventDispatcherInterface;
  *
  *     $events = new EventDispatchBridge($psr14Dispatcher, $loop);
  *     $events->dispatchAsync(new OrderPlaced($orderId))->then(static fn (object $event) => print "dispatched\n");
+ *
+ * References: PSR-14; ADR-008 (Optional PSR Integrations).
+ *
+ * @see https://www.php-fig.org/psr/psr-14/
  *
  * @since 4.0.0
  */

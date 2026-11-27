@@ -4,42 +4,42 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Contract;
 
+use KaririCode\Async\Exception\ChannelMisuseException;
+
 /**
- * CSP-style channel for inter-coroutine communication.
+ * A CSP-style channel between the fibers of one loop: send() hands a value
+ * over, receive() takes one, close() says no more will come. Modelled on Go
+ * channels.
  *
- * Channels provide a type-safe, backpressure-aware conduit for passing
- * values between concurrent tasks. Inspired by Go channels and
- * Kotlin's Channel API.
+ * Null is the close signal (ADR-003): receive() returns null only once the
+ * channel is closed and drained, so send() and trySend() refuse null
+ * (ChannelMisuseException 3022).
  *
- * Semantics:
- *   - send() blocks (suspends the fiber) when the buffer is full.
- *   - receive() blocks when the buffer is empty.
- *   - close() signals no more values will be sent.
- *   - Iteration via ChannelIterator until closed + drained.
- *
- * Null sentinel protocol (ADR-003):
- *   receive() returns null ONLY when the channel is closed AND drained.
- *   Therefore, null MUST NOT be sent as a channel value — it is reserved
- *   as the close signal. Sending null through a channel is undefined
- *   behavior and will break ChannelIterator termination detection.
- *
- * Preconditions: null is reserved: receive() returns it only once the
- * channel is closed and drained, so never send null. The blocking send() and
- * receive() need a fiber, and sending after close() throws.
+ * Preconditions: the waiting send() and receive() need a fiber when they
+ * would wait (3023); trySend() and tryReceive() never wait. Sending on a
+ * closed channel throws 3020, and so does a send() still waiting when the
+ * channel closes; a value that was handed over before close() counts as
+ * delivered.
  *
  * Thread-safety: one loop: its fibers may send and receive concurrently.
  *
- * Side effects: send() and receive() may suspend the calling fiber; close()
- * wakes the fibers waiting on the channel.
+ * Side effects: send() and receive() may suspend the calling fiber; a
+ * waiting fiber is resumed through the loop's deferred callbacks, and
+ * close() wakes every waiting fiber.
  *
  * Example:
  *
- *     // null is reserved as the close signal: send real values only
+ *     // inside a fiber; null is reserved as the close signal
  *     $channel->send($order);
  *     $channel->close();
  *     while (($order = $channel->receive()) !== null) { // null once closed and drained
  *         ship($order);
  *     }
+ *
+ * References: ADR-002 (CSP-Style Channels); ADR-003 (Null Sentinel
+ * Protocol); Go, "Channel types".
+ *
+ * @see https://go.dev/ref/spec#Channel_types
  *
  * @template TValue Never null: null signals a closed channel (ADR-003)
  *
@@ -48,51 +48,50 @@ namespace KaririCode\Async\Contract;
 interface Channel extends \Countable
 {
     /**
-     * Sends a value into the channel.
-     *
-     * Suspends the calling fiber if the buffer is full (backpressure).
-     * Throws if the channel is closed.
+     * Hand $value over, waiting (in a fiber) while the channel cannot take it.
      *
      * @param TValue $value
      *
-     * @throws \KaririCode\Async\Exception\ChannelException If closed.
+     * @throws ChannelMisuseException closed (3020), full outside a fiber (3021), null (3022), waiting outside a fiber (3023)
      */
     public function send(mixed $value): void;
 
     /**
-     * Receives a value from the channel.
+     * Take the next value, waiting (in a fiber) while there is none.
      *
-     * Suspends the calling fiber if the buffer is empty.
-     * Returns null when the channel is closed and drained.
+     * @return TValue|null null only when the channel is closed and drained
      *
-     * @return TValue|null Null only when closed and empty.
+     * @throws ChannelMisuseException waiting outside a fiber (3023)
      */
     public function receive(): mixed;
 
     /**
-     * Tries to send without blocking.
+     * Hand $value over only if that needs no wait.
      *
      * @param TValue $value
      *
-     * @return bool True if sent, false if buffer is full or channel is closed.
+     * @return bool false when the channel is closed or cannot take it now
+     *
+     * @throws ChannelMisuseException null (3022)
      */
     public function trySend(mixed $value): bool;
 
     /**
-     * Tries to receive without blocking.
+     * Take the next value only if one is there.
      *
-     * @param TValue|null $value Populated on success.
-     *
-     * @return bool True if a value was received.
+     * @param TValue|null $value set on success
      */
     public function tryReceive(mixed &$value): bool;
 
+    /** No more values; waiting receivers get null, waiting senders throw 3020. Repeated calls do nothing. */
     public function close(): void;
 
     public function isClosed(): bool;
 
+    /** Whether no value is waiting to be received. */
     public function isEmpty(): bool;
 
+    /** Values in the buffer; 0 for an unbuffered channel. */
     #[\Override]
     public function count(): int;
 }

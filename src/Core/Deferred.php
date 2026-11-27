@@ -4,16 +4,11 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Core;
 
-use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * Deferred separates the settlement API from the consumer API.
- *
- * The creator holds the Deferred (resolve/reject), while consumers
- * only receive the Promise (then/catch/finally/wait).
- *
- * This is the standard "Future" pattern adapted for Promise/A+.
+ * Splits a promise in two: whoever does the work holds the Deferred and
+ * settles it, everyone else gets $promise and only waits for it.
  *
  * Preconditions: settle it once: later resolve() or reject() calls are
  * ignored. With a loop, handlers run on its next tick; without one, inside
@@ -21,7 +16,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Thread-safety: settle it from the fibers of the loop it was given.
  *
- * References: ADR-001 (Independent Promise/A+ Implementation).
+ * Side effects: resolve() and reject() settle the promise, which defers its
+ * handlers to the loop.
  *
  * Example:
  *
@@ -29,8 +25,12 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  *     $deferred = new Deferred($loop);
  *     $loop->delay(0.1, static fn () => $deferred->resolve('pong'));
- *     $deferred->promise->then(static fn (string $value) => print "{$value}\n"); // handlers run on the loop
+ *     $deferred->promise->then(static fn (string $value) => print $value . "\n"); // handlers run on the loop
  *     $loop->run();
+ *
+ * References: ADR-001 (Independent Promise/A+ Implementation).
+ *
+ * @see https://promisesaplus.com/
  *
  * @template TValue
  *
@@ -49,7 +49,7 @@ final class Deferred
     /**
      * Fulfills the promise with the given value (or adopts another promise).
      *
-     * @param TValue|PromiseContract<TValue> $value
+     * @param mixed $value a TValue, a promise of one, or a thenable (Promises/A+ §2.3)
      */
     public function resolve(mixed $value): void
     {

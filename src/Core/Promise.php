@@ -6,30 +6,22 @@ namespace KaririCode\Async\Core;
 
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Enum\PromiseState;
-use KaririCode\Async\Exception\PromiseException;
+use KaririCode\Async\Exception\PromiseMisuseException;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * Independent Promise/A+ implementation.
- *
- * Uses the EventLoop for non-blocking wait() and deferred callback
- * execution, but the settlement state machine is self-contained.
- *
- * Resolution procedure (spec §2.3):
- *   1. If resolved with itself → reject with TypeError.
- *   2. If resolved with another Promise → adopt its state.
- *   3. If resolved with a thenable → call thenable.then once.
- *   4. Otherwise → fulfill with the value.
- *
- * Callbacks registered via then/catch/finally execute asynchronously
- * on the next event-loop tick (spec §2.2.4) to guarantee consistent
- * ordering regardless of whether the promise is already settled.
+ * The Promises/A+ implementation of this package. Settling follows the
+ * resolution procedure (§2.3): resolving with itself rejects with
+ * PromiseMisuseException (3012), another promise or a thenable is adopted,
+ * any other value fulfils. Handlers run in deferred callbacks (§2.2.4), so
+ * they run after the current code even when the promise is already
+ * settled.
  *
  * Preconditions: settles once, later settlements being ignored; handlers are
- * deferred to the loop, or run synchronously without one. wait() returns at
- * once when settled and, with a loop, suspends the fiber or runs the loop
- * until settled; without a loop, wait() on a pending promise throws
- * PromiseException (3015) at once.
+ * deferred to the loop, or run synchronously without one. wait() follows the
+ * contract: a fiber parks, {main} runs the loop (not from inside a loop
+ * callback), and without a loop a pending promise cannot be waited for
+ * (3015). A rejection nobody handles is dropped silently.
  *
  * Thread-safety: bound to one loop: settle it and wait() on it from that
  * loop's fibers.
@@ -37,8 +29,6 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * Side effects: settling defers the handlers to the event loop, or runs them
  * at once without a loop; wait() suspends the current fiber, or runs the
  * loop from the main context, until the promise settles.
- *
- * References: ADR-001 (Independent Promise/A+ Implementation).
  *
  * Example:
  *
@@ -49,6 +39,11 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *     }, $loop);
  *     $doubled = $promise->then(static fn (int $value): int => $value * 2);
  *     $ready = Promise::resolved('cached', $loop); // already fulfilled
+ *
+ * References: ADR-001 (Independent Promise/A+ Implementation); ADR-006
+ * (Waiting and Errors on kariricode/eventloop 4.2); Promises/A+.
+ *
+ * @see https://promisesaplus.com/
  *
  * @template TValue
  *
@@ -96,7 +91,11 @@ final class Promise implements PromiseContract
     /**
      * Fulfills or adopts depending on value type.
      *
-     * @param TValue|PromiseContract<TValue> $value
+     * Promises/A+ §2.3 accepts any value: a promise or thenable is
+     * adopted, anything else fulfils this promise. The caller vouches that
+     * what finally fulfils it is a TValue; the language cannot check it.
+     *
+     * @param mixed $value a TValue, a promise of one, or a thenable
      */
     public function resolve(mixed $value): void
     {
@@ -104,66 +103,50 @@ final class Promise implements PromiseContract
             return;
         }
 
-        // §2.3.1 — cannot resolve with self
         if ($value === $this) {
-            $this->reject(PromiseException::resolutionCycle());
-
-            return;
+            $this->reject(PromiseMisuseException::resolvedWithItself()); // §2.3.1
+        } elseif ($value instanceof PromiseContract) {
+            $value->then($this->resolve(...), $this->reject(...)); // §2.3.2: adopt its state
+        } elseif (\is_object($value) && method_exists($value, 'then')) {
+            $this->adoptThenable($value->then(...)); // §2.3.3
+        } else {
+            $this->fulfill($value); // §2.3.4
         }
-
-        // §2.3.2 — adopt another promise
-        if ($value instanceof PromiseContract) {
-            $value->then(
-                fn(mixed $v) => $this->resolve($v),
-                fn(\Throwable $r) => $this->reject($r),
-            );
-
-            return;
-        }
-
-        // §2.3.3 — thenable
-        if (is_object($value) && method_exists($value, 'then')) {
-            $called = false;
-
-            try {
-                $value->then(
-                    function (mixed $v) use (&$called): void {
-                        if ($called) {
-                            return;
-                        }
-                        $called = true;
-                        $this->resolve($v);
-                    },
-                    function (\Throwable $r) use (&$called): void {
-                        if ($called) {
-                            return;
-                        }
-                        $called = true;
-                        $this->reject($r);
-                    },
-                );
-            } catch (\Throwable $e) {
-                if (!$called) {
-                    $this->reject($e);
-                }
-            }
-
-            return;
-        }
-
-        // §2.3.4 — plain value
-        $this->fulfill($value);
     }
 
     /**
-     * @param TValue $value
+     * Promises/A+ §2.3.3: calls the thenable's then() with two callbacks of
+     * which only the first call counts — a fulfilment that adopts a promise still pending
+     * included — and rejects with what then() throws unless a callback came
+     * first.
+     */
+    private function adoptThenable(\Closure $then): void
+    {
+        $first = true;
+        // A closure, not fn(): both callbacks must share $first by reference
+        $once = static function (\Closure $settle) use (&$first): \Closure {
+            return static function (mixed $outcome) use (&$first, $settle): void {
+                if ($first) {
+                    $first = false;
+                    $settle($outcome);
+                }
+            };
+        };
+        $reject = $once($this->reject(...));
+
+        try {
+            $then($once($this->resolve(...)), $reject);
+        } catch (\Throwable $e) {
+            $reject($e);
+        }
+    }
+
+    /**
+     * @param mixed $value a plain value: what resolve() was given, adopted or not
      */
     private function fulfill(mixed $value): void
     {
-        if ($this->state !== PromiseState::Pending) {
-            return;
-        }
-
+        /** @var TValue $value the caller of resolve() vouches for its type */
         $this->state = PromiseState::Fulfilled;
         $this->value = $value;
         $this->drainHandlers();
@@ -237,12 +220,11 @@ final class Promise implements PromiseContract
     #[\Override]
     public function wait(): mixed
     {
-        if ($this->state->isSettled()) {
-            if ($this->state === PromiseState::Rejected) {
-                \assert($this->reason !== null); // a rejected promise always carries its reason
-                throw $this->reason;
-            }
+        if ($this->reason !== null) {
+            throw $this->reason; // rejected
+        }
 
+        if ($this->state === PromiseState::Fulfilled) {
             /** @var TValue $value */
             $value = $this->value;
 
@@ -259,11 +241,12 @@ final class Promise implements PromiseContract
                 static fn(\Throwable $reason) => $suspension->throw($reason),
             );
 
+            /** @var TValue the value the promise fulfilled with, handed over by resume() */
             return $suspension->suspend();
         }
 
         // Without a loop nothing could settle a pending promise while we wait
-        throw PromiseException::waitWithoutLoop();
+        throw PromiseMisuseException::waitWithoutLoop();
     }
 
     // ── State inspection ─────────────────────────────────────────────────
@@ -280,33 +263,17 @@ final class Promise implements PromiseContract
     {
         while ($this->handlers !== []) {
             $handler = array_shift($this->handlers);
-            $callback = $this->state === PromiseState::Fulfilled
-                ? $handler['onFulfilled']
-                : $handler['onRejected'];
+            $fulfilled = $this->state === PromiseState::Fulfilled;
+            $callback = $fulfilled ? $handler['onFulfilled'] : $handler['onRejected'];
             $child = $handler['child'];
 
-            $dispatch = function () use ($callback, $child): void {
-                if ($callback === null) {
-                    // Propagate settlement to child
-                    if ($this->state === PromiseState::Fulfilled) {
-                        $child->resolve($this->value);
-                    } else {
-                        \assert($this->reason !== null); // a rejected promise always carries its reason
-                        $child->reject($this->reason);
-                    }
-
-                    return;
-                }
-
-                try {
-                    $argument = $this->state === PromiseState::Fulfilled
-                        ? $this->value
-                        : $this->reason;
-
-                    $result = $callback($argument);
-                    $child->resolve($result);
-                } catch (\Throwable $e) {
-                    $child->reject($e);
+            $dispatch = function () use ($fulfilled, $callback, $child): void {
+                if ($callback !== null) {
+                    self::settleWithHandler($child, $callback, $fulfilled ? $this->value : $this->reason);
+                } elseif ($this->reason !== null) {
+                    $child->reject($this->reason); // no handler for a rejection: the child rejects alike
+                } else {
+                    $child->resolve($this->value); // no handler for a fulfilment: the child fulfils alike
                 }
             };
 
@@ -317,6 +284,21 @@ final class Promise implements PromiseContract
                 // Synchronous fallback (testing, CLI)
                 $dispatch();
             }
+        }
+    }
+
+    /**
+     * §2.2.7: the child resolves with what the handler returns, or rejects
+     * with what it throws.
+     *
+     * @param self<mixed> $child
+     */
+    private static function settleWithHandler(self $child, callable $handler, mixed $outcome): void
+    {
+        try {
+            $child->resolve($handler($outcome));
+        } catch (\Throwable $e) {
+            $child->reject($e);
         }
     }
 

@@ -7,10 +7,8 @@ namespace KaririCode\Async\Contract;
 use KaririCode\Async\Enum\WorkerStatus;
 
 /**
- * Worker contract for parallel task execution.
- *
- * A worker encapsulates a unit of concurrent execution — either a Fiber,
- * a child process (ext-parallel), or a coroutine slot in the event loop.
+ * Runs tasks concurrently and hands back a promise of each result. The
+ * workers of this package run each task in a fiber of the loop.
  *
  * Preconditions: submit() returns a promise of the task's result; after
  * stop(), it throws WorkerMisuseException (3032).
@@ -20,12 +18,14 @@ use KaririCode\Async\Enum\WorkerStatus;
  * Side effects: submit() runs the task in a fiber started from the event
  * loop; stop() makes the worker refuse further tasks.
  *
- * References: ADR-004 (Fiber-Based Worker Pool with Least-Loaded Dispatch).
- *
  * Example:
  *
- *     $worker->submit(static fn (): int => expensive())->then(static fn (int $result) => print "{$result}\n");
+ *     $worker->submit(static fn (): int => expensive())->then(static fn (int $result) => print $result . "\n");
  *     $worker->stop(); // refuses further tasks
+ *
+ * References: ADR-004 (Fiber-Based Worker Pool).
+ *
+ * @see https://www.php.net/manual/en/language.fibers.php
  *
  * @since 4.0.0
  */

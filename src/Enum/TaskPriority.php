@@ -5,12 +5,26 @@ declare(strict_types=1);
 namespace KaririCode\Async\Enum;
 
 /**
- * Task execution priority for the scheduler.
+ * The priority of a task in TaskScheduler::schedule() and in a WorkerPool
+ * backlog: Critical runs first, Idle last, and tasks of one priority run
+ * in the order they were submitted.
  *
- * Higher priority tasks are dequeued before lower priority tasks.
- * Within the same priority, FIFO ordering is preserved.
+ * Preconditions: none.
  *
- * References: ADR-004 (Fiber-Based Worker Pool with Least-Loaded Dispatch).
+ * Thread-safety: enum cases are immutable.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     use KaririCode\Async\Enum\TaskPriority;
+ *
+ *     $scheduler->schedule(static fn () => flushMetrics(), TaskPriority::Low);
+ *     $pool->submit(static fn () => chargeCard($order), TaskPriority::Critical);
+ *
+ * References: ADR-004 (Fiber-Based Worker Pool).
+ *
+ * @see https://www.php.net/manual/en/class.splpriorityqueue.php
  *
  * @since 4.0.0
  */

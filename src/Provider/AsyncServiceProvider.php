@@ -7,6 +7,7 @@ namespace KaririCode\Async\Provider;
 use KaririCode\Async\Channel\BroadcastChannel;
 use KaririCode\Async\Contract\Scheduler as SchedulerContract;
 use KaririCode\Async\Core\PromiseAggregator;
+use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Integration\ArfaAsyncProcessor;
 use KaririCode\Async\Scheduler\CronScheduler;
 use KaririCode\Async\Scheduler\TaskScheduler;
@@ -18,16 +19,21 @@ use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopFactory;
 
 /**
- * Registers Async component services in the DI container.
+ * Binds the async services — PromiseAggregator, WorkerPool, TaskScheduler
+ * (also as the Scheduler contract), CronScheduler, ArfaAsyncProcessor and
+ * BroadcastChannel — as singletons on the container's EventLoop binding.
  *
- * Expects EventLoop to already be registered by EventLoop's own provider.
- *
- * Preconditions: bind EventLoop::class before the services are resolved to
- * run them on your loop; otherwise register() binds one from LoopFactory,
- * which the application must run ($container->get(EventLoop::class)->run()).
+ * Preconditions: bind EventLoop::class to run the services on your loop;
+ * without a binding, register() adds one from LoopFactory, which the
+ * application must run ($container->get(EventLoop::class)->run()). A
+ * binding that resolves to anything but an EventLoop is refused when a
+ * service is first resolved (InvalidConfigurationException 3002).
  *
  * Thread-safety: the services are singletons sharing one loop; register one
  * provider per container.
+ *
+ * Side effects: register() adds bindings to the container and resolves
+ * nothing; resolving a service builds it on the loop.
  *
  * Example:
  *
@@ -35,15 +41,18 @@ use KaririCode\EventLoop\LoopFactory;
  *     use KaririCode\Async\Provider\AsyncServiceProvider;
  *     use KaririCode\Async\ValueObject\AsyncConfiguration;
  *
- *     $container->instance(EventLoop::class, $loop); // without it, the provider creates a loop of its own
+ *     $container->instance(EventLoop::class, $loop); // otherwise the provider binds a loop from LoopFactory
  *     (new AsyncServiceProvider(new AsyncConfiguration(maxWorkers: 8)))->register($container);
+ *
+ * References: kariricode/contract DI\ServiceProvider; ADR-006 (Waiting and
+ * Errors on kariricode/eventloop 4.2).
+ *
+ * @see https://github.com/KaririCode-PHP/contract
  *
  * @since 4.0.0
  */
 final class AsyncServiceProvider implements ServiceProvider
 {
-    private ?EventLoop $fallbackLoop = null;
-
     public function __construct(
         private readonly AsyncConfiguration $config = new AsyncConfiguration(),
     ) {}
@@ -65,7 +74,6 @@ final class AsyncServiceProvider implements ServiceProvider
                 workerCount: $this->config->maxWorkers,
             ),
 
-            SchedulerContract::class => fn(EventLoop $loop) => new TaskScheduler($loop),
             TaskScheduler::class => fn(EventLoop $loop) => new TaskScheduler($loop),
 
             CronScheduler::class => fn(EventLoop $loop) => new CronScheduler($loop),
@@ -74,15 +82,15 @@ final class AsyncServiceProvider implements ServiceProvider
 
             BroadcastChannel::class => fn(EventLoop $loop) => new BroadcastChannel(
                 loop: $loop,
-                subscriberBufferCapacity: max(1, $this->config->defaultChannelBuffer ?: 64),
+                subscriberBufferCapacity: $this->config->broadcastBufferCapacity,
             ),
         ];
     }
 
     /**
-     * Binds every factory of getFactories() as a singleton. Each one runs on
-     * the container's EventLoop binding when there is one, else on a loop
-     * this provider creates once. Only binds: nothing is resolved here.
+     * Binds every factory of $factories as a singleton, on the container's
+     * EventLoop binding, which it adds (a loop from LoopFactory) when the
+     * container has none. Only binds: nothing is resolved here.
      */
     #[\Override]
     public function register(BindableContainer $container): void
@@ -99,24 +107,38 @@ final class AsyncServiceProvider implements ServiceProvider
                 singleton: true,
             );
         }
+
+        // The contract resolves the class binding, the singleton: one scheduler for both
+        $container->bind(SchedulerContract::class, fn(BindableContainer $c): object => $this->scheduler($c));
     }
 
     #[\Override]
     public function boot(): void {}
 
+    private function scheduler(BindableContainer $container): TaskScheduler
+    {
+        $scheduler = $container->get(TaskScheduler::class);
+
+        if (!$scheduler instanceof TaskScheduler) {
+            throw InvalidConfigurationException::invalidValue('TaskScheduler binding', 'must resolve to a KaririCode\\Async\\Scheduler\\TaskScheduler');
+        }
+
+        return $scheduler;
+    }
+
     /**
-     * The container's EventLoop binding, or one loop this provider creates
-     * and shares among its services; never a process-wide loop (§12).
+     * The container's EventLoop binding, which register() makes sure exists;
+     * never a process-wide loop (§12) and never one the application cannot
+     * reach to run.
      */
     private function loop(BindableContainer $container): EventLoop
     {
-        return $container->has(EventLoop::class)
-            ? $this->asLoop($container->get(EventLoop::class))
-            : $this->fallbackLoop ??= LoopFactory::create();
-    }
+        $loop = $container->get(EventLoop::class);
 
-    private function asLoop(mixed $candidate): EventLoop
-    {
-        return $candidate instanceof EventLoop ? $candidate : $this->fallbackLoop ??= LoopFactory::create();
+        if (!$loop instanceof EventLoop) {
+            throw InvalidConfigurationException::invalidValue('EventLoop binding', 'must resolve to a KaririCode\\EventLoop\\Contract\\EventLoop');
+        }
+
+        return $loop;
     }
 }

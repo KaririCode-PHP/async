@@ -11,15 +11,17 @@ use KaririCode\Async\Core\PromiseAggregator;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * ARFA ReactiveFlow integration — executes pipeline steps asynchronously.
+ * Runs the steps of an ARFA pipeline as promises: one after another, each
+ * receiving the previous output, or side by side on the same input.
  *
- * Wraps synchronous processor pipeline steps into promises for
- * non-blocking execution. Supports sequential and parallel step execution.
+ * ARFA 1.3: P1 (each step receives a value and returns a new one), P2 (the
+ * steps compose through then()).
  *
- * ARFA 1.3 compliance:
- *   P1 — Immutable: input/output are immutable PayloadState snapshots.
- *   P2 — Reactive: steps compose as f₁ ∘ f₂ ∘ ... ∘ fₙ via then() chains.
- *   P5 — Observable: optional metrics recording per step.
+ * Preconditions: steps are callables of one argument; a step that throws
+ * rejects the result, and in executeSequential() the later steps do not
+ * run. executeParallel() keeps the steps' order in its result.
+ *
+ * Thread-safety: one loop; the steps run in its callbacks.
  *
  * Side effects: schedules the steps on the event loop (defer); the steps'
  * own effects happen there.
@@ -33,6 +35,11 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *         static fn (array $data): array => normalize($data),
  *         static fn (array $data): array => enrich($data),
  *     ])->then(static fn (array $result) => store($result));
+ *
+ * References: ARFA 1.3 P1 and P2; ADR-001 (Independent Promise/A+
+ * Implementation).
+ *
+ * @see https://github.com/KaririCode-PHP/async
  *
  * @since 4.0.0
  */
@@ -48,8 +55,12 @@ final class ArfaAsyncProcessor
      * Each step receives the previous step's output. The returned
      * promise resolves with the final step's output.
      *
-     * @param mixed                    $input Initial payload
-     * @param list<callable(mixed): mixed> $steps Pipeline steps
+     * Each step's parameter is the previous step's return type, a chain no
+     * single type can state, so the steps are plain callables and the
+     * result is mixed.
+     *
+     * @param mixed          $input Initial payload
+     * @param list<callable> $steps Pipeline steps, called with one argument
      *
      * @return PromiseContract<mixed>
      */
@@ -72,17 +83,20 @@ final class ArfaAsyncProcessor
      * Each step receives the same input independently. Resolves when
      * all steps complete, or rejects on the first failure.
      *
-     * @param mixed                    $input Shared input payload
-     * @param list<callable(mixed): mixed> $steps Independent steps
+     * @template TInput
+     * @template TResult
      *
-     * @return PromiseContract<array<int|string, mixed>> results keyed by step index
+     * @param TInput                          $input Shared input payload
+     * @param list<callable(TInput): TResult> $steps Independent steps
+     *
+     * @return PromiseContract<array<int|string, TResult>> results keyed by step index
      */
     public function executeParallel(mixed $input, array $steps): PromiseContract
     {
         $promises = [];
 
         foreach ($steps as $step) {
-            /** @var Deferred<mixed> $deferred */
+            /** @var Deferred<TResult> $deferred */
             $deferred = new Deferred($this->loop);
 
             $this->loop->defer(static function () use ($step, $input, $deferred): void {

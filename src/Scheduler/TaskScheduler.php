@@ -4,27 +4,28 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Scheduler;
 
-use KaririCode\AsyncPrimitives\Clock\SystemClock;
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Contract\Scheduler as SchedulerContract;
 use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Enum\TaskPriority;
+use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\ValueObject\TaskDescriptor;
+use KaririCode\AsyncPrimitives\Clock\SystemClock;
 use KaririCode\EventLoop\Contract\EventLoop;
 use Psr\Clock\ClockInterface;
 
 /**
- * Priority-based task scheduler backed by the EventLoop.
+ * The Scheduler of this package. schedule() queues a task for the next
+ * tick and resolves its promise with the result; delay() and every() run
+ * tasks on loop timers and return a descriptor to cancel them.
  *
- * Supports one-shot deferred, delayed, and recurring tasks.
- * Tasks are dequeued in priority order; within the same priority, FIFO.
- *
- * Uses EventLoop timers for delay/interval, and defer() for immediate tasks.
- *
- * Preconditions: delays and intervals are in seconds; schedule() runs tasks
- * on a later tick in priority order, first-in first-out within a priority,
- * and a task scheduled while a batch runs waits for the next batch; failures
- * go to onError or to the loop's error handler.
+ * Preconditions: delays are finite and 0 or more (the loop refuses others,
+ * kariricode/eventloop 2100); intervals are finite and above 0 (3002).
+ * Tasks queued before a tick runs execute by priority, first-in first-out
+ * within a priority, and a task scheduled while a batch runs waits for the
+ * next batch. delay() and every() tasks have no promise: their failures go
+ * to onError, or to the loop's error handler; a failing every() task keeps
+ * its schedule.
  *
  * Thread-safety: one scheduler per loop.
  *
@@ -41,6 +42,10 @@ use Psr\Clock\ClockInterface;
  *     $scheduler->delay(static fn () => print "a second later\n", 1.0);
  *     $loop->run();
  *
+ * References: ADR-006 (Waiting and Errors on kariricode/eventloop 4.2).
+ *
+ * @see https://github.com/KaririCode-PHP/eventloop
+ *
  * @since 4.0.0
  */
 final class TaskScheduler implements SchedulerContract
@@ -48,13 +53,17 @@ final class TaskScheduler implements SchedulerContract
     /** @var array<string, string> Timer callback IDs from EventLoop, keyed by task ID */
     private array $timerIds = [];
 
+    /** Submission order of schedule(), FIFO within a priority */
     private int $sequence = 0;
+
+    /** The number of the last descriptor: task-1, task-2… */
+    private int $descriptors = 0;
 
     private int $pending = 0;
 
     /** @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored */
     public int $pendingCount {
-        get => max(0, $this->pending);
+        get => $this->pending;
     }
 
     /** @var \SplPriorityQueue<array{int, int}, array{task: callable(): mixed, deferred: Deferred<mixed>}> */
@@ -128,13 +137,12 @@ final class TaskScheduler implements SchedulerContract
             /** @var array{task: callable(): mixed, deferred: Deferred<mixed>} $entry */
             $entry = $batch->extract();
             ['task' => $task, 'deferred' => $deferred] = $entry;
+            --$this->pending; // pending until it starts
 
             try {
                 $deferred->resolve($task());
             } catch (\Throwable $error) {
                 $deferred->reject($error);
-            } finally {
-                --$this->pending;
             }
         }
     }
@@ -145,15 +153,14 @@ final class TaskScheduler implements SchedulerContract
     public function delay(callable $task, float $delaySeconds): TaskDescriptor
     {
         $descriptor = $this->createDescriptor(TaskPriority::Normal);
-        ++$this->pending;
 
-        $callbackId = $this->loop->delay($delaySeconds, function () use ($task, $descriptor): void {
+        // The loop refuses an invalid delay before anything is counted
+        $this->timerIds[$descriptor->id] = $this->loop->delay($delaySeconds, function () use ($task, $descriptor): void {
             unset($this->timerIds[$descriptor->id]);
             --$this->pending;
             $this->runDetached($task, $descriptor);
         });
-
-        $this->timerIds[$descriptor->id] = $callbackId;
+        ++$this->pending;
 
         return $descriptor;
     }
@@ -163,14 +170,15 @@ final class TaskScheduler implements SchedulerContract
     #[\Override]
     public function every(callable $task, float $intervalSeconds): TaskDescriptor
     {
-        $descriptor = $this->createDescriptor(TaskPriority::Normal, $intervalSeconds);
-        ++$this->pending;
+        if (!($intervalSeconds > 0.0 && is_finite($intervalSeconds))) {
+            throw InvalidConfigurationException::invalidValue('intervalSeconds', 'must be a finite number of seconds above 0');
+        }
 
-        $callbackId = $this->loop->repeat($intervalSeconds, function () use ($task, $descriptor): void {
+        $descriptor = $this->createDescriptor(TaskPriority::Normal, $intervalSeconds);
+        $this->timerIds[$descriptor->id] = $this->loop->repeat($intervalSeconds, function () use ($task, $descriptor): void {
             $this->runDetached($task, $descriptor);
         });
-
-        $this->timerIds[$descriptor->id] = $callbackId;
+        ++$this->pending;
 
         return $descriptor;
     }
@@ -199,10 +207,10 @@ final class TaskScheduler implements SchedulerContract
         TaskPriority $priority,
         ?float $intervalSeconds = null,
     ): TaskDescriptor {
-        ++$this->sequence;
+        ++$this->descriptors;
 
         return new TaskDescriptor(
-            id: "task-{$this->sequence}",
+            id: "task-{$this->descriptors}",
             priority: $priority,
             scheduledAt: (float) $this->clock->now()->format('U.u'),
             intervalSeconds: $intervalSeconds,
@@ -213,19 +221,17 @@ final class TaskScheduler implements SchedulerContract
      * Run a task that has no promise to report to.
      *
      * Without onError the failure reaches the event loop, which hands it to its
-     * error handler (EventLoop::setErrorHandler()) or rethrows it from run().
+     * error handler (EventLoop::handleErrorsWith()) or rethrows it from run().
      */
     private function runDetached(callable $task, TaskDescriptor $descriptor): void
     {
-        if ($this->onError === null) {
-            $task();
-
-            return;
-        }
-
         try {
             $task();
         } catch (\Throwable $error) {
+            if ($this->onError === null) {
+                throw $error; // to the loop's error handler, or out of run()
+            }
+
             ($this->onError)($error, $descriptor);
         }
     }

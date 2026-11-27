@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace KaririCode\Async\Contract;
 
 /**
- * Marker interface for values that can be yielded inside a coroutine
- * and automatically awaited by the async runner.
+ * Something a coroutine can yield and AsyncRunner awaits, by turning it
+ * into a promise: a coroutine wrapper, a timer, a channel operation.
  *
- * Implementors: Promise, Channel receive operations, sleep timers.
- *
- * Preconditions: toPromise() may start the work on every call — call it once
- * and share the promise.
+ * Preconditions: toPromise() may start the work on every call — call it
+ * once and share the promise.
  *
  * Thread-safety: the promise settles through the loop the work runs on.
  *
@@ -21,6 +19,10 @@ namespace KaririCode\Async\Contract;
  * Example:
  *
  *     $awaitable->toPromise()->then(static fn (mixed $result) => print "done\n");
+ *
+ * References: ADR-001 (Independent Promise/A+ Implementation).
+ *
+ * @see https://promisesaplus.com/
  *
  * @template TValue
  *

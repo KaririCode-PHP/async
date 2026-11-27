@@ -4,26 +4,23 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Channel;
 
-use KaririCode\Async\Exception\ChannelException;
+use KaririCode\Async\Exception\ChannelMisuseException;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * Broadcast channel — every subscriber receives every message.
+ * Fans every value out to all subscribers, each with a BufferedChannel of
+ * its own, so a slow subscriber never holds up the sender: when its buffer
+ * is full it misses the value (a lossy broadcast).
  *
- * Unlike point-to-point channels, send() delivers the value to ALL
- * registered subscribers. Each subscriber has its own buffered channel
- * so slow consumers don't block the broadcaster.
- *
- * Preconditions: send() hands the value to each subscriber with trySend(): a
- * subscriber whose buffer (subscriberBufferCapacity) is full misses it, and
- * send() returns how many received it — compare with subscriberCount to
- * detect drops. Sending after close() throws ChannelStateException, and null
- * is reserved as the close signal.
+ * Preconditions: send() returns how many subscribers took the value —
+ * compare with subscriberCount to detect drops; null is refused (3022);
+ * send() and subscribe() after close() throw 3020. A closed subscriber is
+ * dropped at the next send().
  *
  * Thread-safety: one loop; each subscriber receives in its own fiber.
  *
- * References: ADR-002 (CSP-Style Channels for Inter-Coroutine
- * Communication).
+ * Side effects: send() offers the value to every subscriber with trySend(),
+ * which may resume a fiber waiting on one; close() closes every subscriber.
  *
  * Example:
  *
@@ -33,6 +30,11 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *     $mine = $prices->subscribe();     // a BufferedChannel of its own
  *     $delivered = $prices->send(42.5); // how many subscribers took the value
  *
+ * References: ADR-002 (CSP-Style Channels); ADR-003 (Null Sentinel
+ * Protocol).
+ *
+ * @see https://go.dev/ref/spec#Channel_types
+ *
  * @template TValue
  *
  * @since 4.0.0
@@ -41,10 +43,8 @@ final class BroadcastChannel
 {
     private bool $closed = false;
 
-    /** @var array<string, BufferedChannel<TValue>> */
+    /** @var array<int, BufferedChannel<TValue>> keyed by spl_object_id(): a listed subscriber is alive, so no other object shares its id */
     private array $subscribers = [];
-
-    private int $subscriberSequence = 0;
 
     public function __construct(
         private readonly EventLoop $loop,
@@ -59,33 +59,29 @@ final class BroadcastChannel
     public function subscribe(): BufferedChannel
     {
         if ($this->closed) {
-            throw ChannelException::closed();
+            throw ChannelMisuseException::closed();
         }
-
-        ++$this->subscriberSequence;
-        $id = "subscriber-{$this->subscriberSequence}";
 
         /** @var BufferedChannel<TValue> $channel */
         $channel = new BufferedChannel($this->loop, $this->subscriberBufferCapacity);
-        $this->subscribers[$id] = $channel;
+        $this->subscribers[spl_object_id($channel)] = $channel;
 
         return $channel;
     }
 
     /**
-     * Unsubscribes a channel. The channel itself is closed.
+     * Unsubscribes a channel and closes it; a channel that is not a
+     * subscriber is left alone.
      *
      * @param BufferedChannel<TValue> $channel
      */
     public function unsubscribe(BufferedChannel $channel): void
     {
-        foreach ($this->subscribers as $id => $subscriber) {
-            if ($subscriber === $channel) {
-                $subscriber->close();
-                unset($this->subscribers[$id]);
+        $id = spl_object_id($channel);
 
-                return;
-            }
+        if (isset($this->subscribers[$id])) {
+            unset($this->subscribers[$id]);
+            $channel->close();
         }
     }
 
@@ -101,8 +97,12 @@ final class BroadcastChannel
      */
     public function send(mixed $value): int
     {
+        if ($value === null) {
+            throw ChannelMisuseException::nullSent(); // before any subscriber gets it
+        }
+
         if ($this->closed) {
-            throw ChannelException::closed();
+            throw ChannelMisuseException::closed();
         }
 
         $delivered = 0;

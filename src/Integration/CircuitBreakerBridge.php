@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Integration;
 
-use KaririCode\AsyncPrimitives\Exception\TimeoutException;
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Core\Deferred;
+use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\AsyncPrimitives\Exception\TimeoutException;
 use KaririCode\Contract\Resilience\CallNotPermittedException;
-use KaririCode\Contract\Resilience\CallPermit;
 use KaririCode\Contract\Resilience\ManualCircuitBreaker;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
  * Runs operations, synchronous or returning a promise, under a circuit
- * breaker of kariricode/contract (ADR-004: the asynchronous consumer of
- * ManualCircuitBreaker).
+ * breaker of kariricode/contract: the asynchronous consumer of
+ * ManualCircuitBreaker.
  *
  * The breaker cannot wrap an asynchronous call, so the bridge follows the
  * permit protocol: acquire before the operation starts, then settle the
@@ -24,6 +24,11 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * failure when the timeout fires first. A rejected admission rejects the
  * promise with the breaker's CallNotPermittedException, whose
  * retryAfterSeconds a retry policy can honour; the operation does not run.
+ *
+ * Preconditions: timeouts are finite and above 0 (3002), checked before a
+ * permit is taken, so a refused call never leaves a permit unsettled. A
+ * timeout rejects with kariricode/async-primitives' TimeoutException; the
+ * operation itself is not interrupted.
  *
  * Thread-safety: one loop, one thread; outcomes arriving after the timeout
  * are dropped, never recorded twice.
@@ -38,7 +43,12 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *     // $breaker: a KaririCode\Contract\Resilience\ManualCircuitBreaker
  *     $bridge = new CircuitBreakerBridge($breaker, $loop, defaultTimeoutSeconds: 2.0);
  *     $bridge->execute(static fn () => $client->fetchRatesAsync())
- *         ->catch(static fn (\Throwable $error) => error_log($error->getMessage())); // CallNotPermittedException while open
+ *         ->catch(static fn (\Throwable $error) => $logger->warning($error->getMessage())); // CallNotPermittedException while open
+ *
+ * References: kariricode/contract ADR-004 (ManualCircuitBreaker); ADR-004
+ * (Fiber-Based Worker Pool) for the loop's ownership of outcomes.
+ *
+ * @see https://martinfowler.com/bliki/CircuitBreaker.html
  *
  * @since 4.2.0
  */
@@ -48,7 +58,9 @@ final class CircuitBreakerBridge
         private readonly ManualCircuitBreaker $breaker,
         private readonly EventLoop $loop,
         private readonly float $defaultTimeoutSeconds = 5.0,
-    ) {}
+    ) {
+        self::checkTimeout($defaultTimeoutSeconds);
+    }
 
     /**
      * @return PromiseContract<mixed> settles with the operation's outcome, the
@@ -56,6 +68,9 @@ final class CircuitBreakerBridge
      */
     public function execute(callable $operation, ?float $timeoutSeconds = null): PromiseContract
     {
+        $timeout = $timeoutSeconds ?? $this->defaultTimeoutSeconds;
+        self::checkTimeout($timeout); // before a permit is taken, or the permit would be lost
+
         /** @var Deferred<mixed> $deferred */
         $deferred = new Deferred($this->loop);
 
@@ -67,7 +82,6 @@ final class CircuitBreakerBridge
             return $deferred->promise;
         }
 
-        $timeout = $timeoutSeconds ?? $this->defaultTimeoutSeconds;
         $settled = false;
         $timerId = null;
 
@@ -95,6 +109,7 @@ final class CircuitBreakerBridge
             }
 
             try {
+                /** @var mixed $result a value, or a promise of one */
                 $result = $operation();
             } catch (\Throwable $error) {
                 $fail($error);
@@ -119,6 +134,13 @@ final class CircuitBreakerBridge
     public function isOpen(): bool
     {
         return $this->breaker->isOpen();
+    }
+
+    private static function checkTimeout(float $seconds): void
+    {
+        if (!($seconds > 0.0 && is_finite($seconds))) {
+            throw InvalidConfigurationException::invalidValue('timeoutSeconds', 'must be a finite number of seconds above 0');
+        }
     }
 
     private function claim(bool &$settled, ?string $timerId): bool

@@ -5,10 +5,26 @@ declare(strict_types=1);
 namespace KaririCode\Async\Enum;
 
 /**
- * Promise/A+ state enumeration.
+ * Where a promise stands (Promises/A+ §2.1): pending, then fulfilled or
+ * rejected for good.
  *
- * Once a promise transitions from Pending, the transition is irreversible.
- * Fulfilled and Rejected are terminal states.
+ * Preconditions: none.
+ *
+ * Thread-safety: enum cases are immutable.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     use KaririCode\Async\Enum\PromiseState;
+ *
+ *     $promise->state === PromiseState::Pending;   // until it settles
+ *     $promise->state->isSettled();                // true once fulfilled or rejected
+ *
+ * References: Promises/A+ §2.1; ADR-001 (Independent Promise/A+
+ * Implementation).
+ *
+ * @see https://promisesaplus.com/#promise-states
  *
  * @since 4.0.0
  */

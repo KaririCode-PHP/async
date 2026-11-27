@@ -5,42 +5,42 @@ declare(strict_types=1);
 namespace KaririCode\Async\Channel;
 
 use KaririCode\Async\Contract\Channel;
-use KaririCode\Async\Exception\ChannelException;
+use KaririCode\Async\Exception\ChannelMisuseException;
+use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * Buffered channel with fixed capacity.
+ * A channel with a buffer of fixed capacity: send() returns at once while
+ * the buffer has room and waits (in a fiber) while it is full, which is the
+ * backpressure; receive() takes from the buffer and waits while it is
+ * empty. Values buffered before close() can still be received.
  *
- * send() succeeds immediately while the buffer has room. When full,
- * the sender suspends until a receiver drains a slot (backpressure).
- * receive() succeeds immediately while the buffer has items.
- *
- * Preconditions: capacity is at least 1 (ChannelMisuseException otherwise).
- * send() and receive() must run inside a fiber — outside one they throw —
- * while trySend() and tryReceive() never suspend. Sending on a closed
- * channel throws, and receive() returns null once it is closed and drained,
- * so never send null.
+ * Preconditions: capacity is at least 1 (InvalidConfigurationException
+ * 3024). The rules of the Channel contract apply: no null, waits need a
+ * fiber, no send after close().
  *
  * Thread-safety: the fibers of one loop may send and receive concurrently;
  * waiting fibers are resumed through that loop.
  *
  * Side effects: send() suspends the calling fiber while the buffer is full
- * and receive() while it is empty; waiting fibers are resumed through the
- * event loop, and close() wakes them all.
- *
- * References: ADR-002 (CSP-Style Channels for Inter-Coroutine
- * Communication).
+ * and receive() while it is empty; a waiting fiber is resumed by a deferred
+ * callback on the loop, and close() wakes them all.
  *
  * Example:
  *
  *     use KaririCode\Async\Channel\BufferedChannel;
  *
  *     $jobs = new BufferedChannel($loop, capacity: 100);
- *     $accepted = $jobs->trySend('resize:42'); // false when full; never suspends
+ *     $accepted = $jobs->trySend('resize:42'); // false when full; never waits
  *     if ($jobs->tryReceive($next)) {
  *         process($next);
  *     }
- *     // inside a fiber (a WorkerPool task, say), send() and receive() suspend instead
+ *     // inside a fiber (a WorkerPool task, say), send() and receive() wait instead
+ *
+ * References: ADR-002 (CSP-Style Channels); ADR-003 (Null Sentinel
+ * Protocol); Go, "Channel types".
+ *
+ * @see https://go.dev/ref/spec#Channel_types
  *
  * @template TValue
  *
@@ -55,10 +55,16 @@ final class BufferedChannel implements Channel
     /** @var \SplQueue<TValue> */
     private \SplQueue $buffer;
 
-    /** @var \SplQueue<array{value: TValue, resume: callable}> Blocked senders */
+    /**
+     * Senders waiting for room, each with the value it brought; the buffer is
+     * full whenever one waits. wake(true): the value was taken; wake(false):
+     * the channel closed first.
+     *
+     * @var \SplQueue<array{value: TValue, wake: \Closure(bool): void}>
+     */
     private \SplQueue $blockedSenders;
 
-    /** @var \SplQueue<callable> Blocked receivers */
+    /** @var \SplQueue<\Closure(TValue|null): void> Receivers waiting for a value, or null at close() */
     private \SplQueue $blockedReceivers;
 
     public function __construct(
@@ -66,7 +72,7 @@ final class BufferedChannel implements Channel
         public readonly int $capacity,
     ) {
         if ($capacity < 1) {
-            throw ChannelException::invalidCapacity($capacity);
+            throw InvalidConfigurationException::invalidCapacity($capacity);
         }
 
         $this->buffer = new \SplQueue();
@@ -77,98 +83,71 @@ final class BufferedChannel implements Channel
     #[\Override]
     public function send(mixed $value): void
     {
+        if ($this->trySend($value)) {
+            return;
+        }
+
         if ($this->closed) {
-            throw ChannelException::closed();
+            throw ChannelMisuseException::closed();
         }
 
-        // If receivers are waiting, deliver directly
-        if (!$this->blockedReceivers->isEmpty()) {
-            $receiverResume = $this->blockedReceivers->dequeue();
-            $this->loop->defer(static fn() => $receiverResume($value));
-
-            return;
-        }
-
-        // If buffer has room, enqueue
-        if ($this->buffer->count() < $this->capacity) {
-            $this->buffer->enqueue($value);
-
-            return;
-        }
-
-        // Buffer full — suspend sender
         $fiber = \Fiber::getCurrent();
 
         if ($fiber === null) {
-            throw ChannelException::bufferFull($this->capacity);
+            throw ChannelMisuseException::full($this->capacity);
         }
 
         $this->blockedSenders->enqueue([
             'value' => $value,
-            'resume' => static fn() => $fiber->resume(),
+            'wake' => static function (bool $taken) use ($fiber): void {
+                $fiber->resume($taken);
+            },
         ]);
 
-        \Fiber::suspend();
-
-        // Woken by close() rather than by a receiver — channel closed while waiting
-        if ($this->isClosed()) {
-            throw ChannelException::closed();
+        if (\Fiber::suspend() !== true) {
+            throw ChannelMisuseException::closed(); // closed while waiting; the value was not taken
         }
     }
 
     #[\Override]
     public function receive(): mixed
     {
-        // Drain from buffer first
-        if (!$this->buffer->isEmpty()) {
-            $value = $this->buffer->dequeue();
-            $this->wakeBlockedSender();
-
+        if ($this->tryReceive($value)) {
             return $value;
         }
 
-        // If blocked senders waiting (only possible when buffer was full + drained to 0)
-        if (!$this->blockedSenders->isEmpty()) {
-            $sender = $this->blockedSenders->dequeue();
-            $this->loop->defer(static fn() => ($sender['resume'])());
-
-            return $sender['value'];
-        }
-
-        // Closed + empty → done
         if ($this->closed) {
             return null;
         }
 
-        // Suspend receiver
         $fiber = \Fiber::getCurrent();
 
         if ($fiber === null) {
-            throw ChannelException::outsideFiber('BufferedChannel::receive()');
+            throw ChannelMisuseException::outsideFiber('BufferedChannel::receive()');
         }
 
-        $received = null;
-
-        $this->blockedReceivers->enqueue(static function (mixed $value) use (&$received, $fiber): void {
-            $received = $value;
-            $fiber->resume();
+        $this->blockedReceivers->enqueue(static function (mixed $value) use ($fiber): void {
+            $fiber->resume($value);
         });
 
-        \Fiber::suspend();
-
-        return $received;
+        /** @var TValue|null */
+        return \Fiber::suspend();
     }
 
     #[\Override]
     public function trySend(mixed $value): bool
     {
+        if ($value === null) {
+            throw ChannelMisuseException::nullSent();
+        }
+
         if ($this->closed) {
             return false;
         }
 
         if (!$this->blockedReceivers->isEmpty()) {
-            $receiverResume = $this->blockedReceivers->dequeue();
-            $this->loop->defer(static fn() => $receiverResume($value));
+            $receiver = $this->blockedReceivers->dequeue();
+            $this->loop->defer(static fn() => $receiver($value));
 
             return true;
         }
@@ -185,22 +164,20 @@ final class BufferedChannel implements Channel
     #[\Override]
     public function tryReceive(mixed &$value): bool
     {
-        if (!$this->buffer->isEmpty()) {
-            $value = $this->buffer->dequeue();
-            $this->wakeBlockedSender();
-
-            return true;
+        if ($this->buffer->isEmpty()) {
+            return false;
         }
 
+        $value = $this->buffer->dequeue();
+
+        // A slot is free: the longest-waiting sender's value takes it
         if (!$this->blockedSenders->isEmpty()) {
             $sender = $this->blockedSenders->dequeue();
-            $value = $sender['value'];
-            $this->loop->defer(static fn() => ($sender['resume'])());
-
-            return true;
+            $this->buffer->enqueue($sender['value']);
+            $this->loop->defer(static fn() => ($sender['wake'])(true));
         }
 
-        return false;
+        return true;
     }
 
     #[\Override]
@@ -208,16 +185,14 @@ final class BufferedChannel implements Channel
     {
         $this->closed = true;
 
-        // Wake all blocked receivers
         while (!$this->blockedReceivers->isEmpty()) {
-            $receiverResume = $this->blockedReceivers->dequeue();
-            $this->loop->defer(static fn() => $receiverResume(null));
+            $receiver = $this->blockedReceivers->dequeue();
+            $this->loop->defer(static fn() => $receiver(null));
         }
 
-        // Wake all blocked senders (they'll see closed state)
         while (!$this->blockedSenders->isEmpty()) {
             $sender = $this->blockedSenders->dequeue();
-            $this->loop->defer(static fn() => ($sender['resume'])());
+            $this->loop->defer(static fn() => ($sender['wake'])(false));
         }
     }
 
@@ -230,25 +205,12 @@ final class BufferedChannel implements Channel
     #[\Override]
     public function isEmpty(): bool
     {
-        return $this->buffer->isEmpty() && $this->blockedSenders->isEmpty();
+        return $this->buffer->isEmpty();
     }
 
     #[\Override]
     public function count(): int
     {
         return $this->buffer->count();
-    }
-
-    // ── Internal ─────────────────────────────────────────────────────────
-
-    private function wakeBlockedSender(): void
-    {
-        if ($this->blockedSenders->isEmpty()) {
-            return;
-        }
-
-        $sender = $this->blockedSenders->dequeue();
-        $this->buffer->enqueue($sender['value']);
-        $this->loop->defer(static fn() => ($sender['resume'])());
     }
 }

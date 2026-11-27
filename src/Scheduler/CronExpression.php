@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Async\Scheduler;
+
+use KaririCode\Async\Exception\InvalidConfigurationException;
+
+/**
+ * A five-field cron expression — minute, hour, day of month, month, day of
+ * week — parsed once and checked against a moment. Each field takes `*`,
+ * a number, a range `a-b`, a step `*\/n`, `a-b/n` or `a/n` (from a to the
+ * end), and lists of those separated by commas. Day of week runs 0–6 from
+ * Sunday, and 7 is Sunday too. As in Vixie cron, when both day of month and
+ * day of week are restricted, a day matches if either one does.
+ *
+ * Preconditions: every field is valid; anything else — a sixth field, a
+ * name such as MON, a value out of range, a range that goes down, a step
+ * of 0 — throws InvalidConfigurationException (3040) with the field named.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     use KaririCode\Async\Scheduler\CronExpression;
+ *
+ *     $weekdayMornings = new CronExpression('30 7 * * 1-5');
+ *     $weekdayMornings->matches(new \DateTimeImmutable('2026-11-27 07:30', new \DateTimeZone('UTC'))); // true: a Friday
+ *
+ * References: ADR-007 (Cron Expressions); ADR-005; crontab(5).
+ *
+ * @see https://man7.org/linux/man-pages/man5/crontab.5.html
+ *
+ * @since 4.2.0
+ */
+final readonly class CronExpression
+{
+    private const array FIELDS = [
+        ['minute', 0, 59],
+        ['hour', 0, 23],
+        ['day of month', 1, 31],
+        ['month', 1, 12],
+        ['day of week', 0, 7],
+    ];
+
+    /** @var list<array<int, true>> The values each field allows */
+    private array $allowed;
+
+    private bool $dayOfMonthRestricted;
+
+    private bool $dayOfWeekRestricted;
+
+    public function __construct(public string $expression)
+    {
+        $parts = preg_split('/\s+/', $expression, -1, \PREG_SPLIT_NO_EMPTY); // no empty field from spaces at either end
+
+        if (!\is_array($parts) || \count($parts) !== 5) {
+            throw InvalidConfigurationException::invalidCronExpression($expression, 'it needs five fields: minute, hour, day of month, month, day of week');
+        }
+
+        $allowed = [];
+
+        foreach (self::FIELDS as $index => [$name, $min, $max]) {
+            $allowed[] = $this->field($parts[$index], $name, $min, $max);
+        }
+
+        // 7 and 0 are both Sunday
+        if (isset($allowed[4][7])) {
+            $allowed[4][0] = true;
+        }
+
+        $this->allowed = $allowed;
+        $this->dayOfMonthRestricted = $parts[2] !== '*';
+        $this->dayOfWeekRestricted = $parts[4] !== '*';
+    }
+
+    /** Whether the expression fires in the minute of $moment, read in $moment's own time zone. */
+    public function matches(\DateTimeInterface $moment): bool
+    {
+        [$minute, $hour, $dayOfMonth, $month, $dayOfWeek] = array_map('intval', explode(' ', $moment->format('i G j n w')));
+
+        return ($this->allowed[0][$minute] ?? false)
+            && ($this->allowed[1][$hour] ?? false)
+            && ($this->allowed[3][$month] ?? false)
+            && $this->dayMatches($dayOfMonth, $dayOfWeek);
+    }
+
+    private function dayMatches(int $dayOfMonth, int $dayOfWeek): bool
+    {
+        $byMonthDay = $this->allowed[2][$dayOfMonth] ?? false;
+        $byWeekDay = $this->allowed[4][$dayOfWeek] ?? false;
+
+        // Vixie cron: two restricted day fields are alternatives
+        if ($this->dayOfMonthRestricted && $this->dayOfWeekRestricted) {
+            return $byMonthDay || $byWeekDay;
+        }
+
+        return $byMonthDay && $byWeekDay;
+    }
+
+    /** @return array<int, true> */
+    private function field(string $field, string $name, int $min, int $max): array
+    {
+        $allowed = [];
+
+        foreach (explode(',', $field) as $segment) {
+            $allowed += $this->segment($segment, $name, $min, $max);
+        }
+
+        return $allowed;
+    }
+
+    /**
+     * One list element: `*`, `a`, `a-b`, each with an optional `/step`.
+     *
+     * @return array<int, true>
+     */
+    private function segment(string $segment, string $name, int $min, int $max): array
+    {
+        if (preg_match('/\A(?:(\*)|(\d+)(?:-(\d+))?)(?:\/(\d+))?\z/', $segment, $match, \PREG_UNMATCHED_AS_NULL) !== 1) {
+            throw InvalidConfigurationException::invalidCronExpression($this->expression, sprintf('the %s field takes *, numbers, ranges a-b, steps /n and commas', $name));
+        }
+
+        [, $star, $first, $last, $every] = $match;
+        $step = $every === null ? 1 : self::number($every);
+        $from = $first === null ? $min : self::number($first); // no number: *
+        $to = match (true) {
+            $star !== null => $max,
+            $last !== null => self::number($last),
+            $every !== null => $max, // a/n runs from a to the end
+            default => $from,
+        };
+
+        if ($from < $min || $to > $max || $from > $to || $step < 1) {
+            throw InvalidConfigurationException::invalidCronExpression($this->expression, sprintf('the %s field allows %d–%d, ranges that go up and steps of 1 or more', $name, $min, $max));
+        }
+
+        $values = [];
+
+        for ($value = $from; $value <= $to; $value += $step) {
+            $values[$value] = true; // a loop, not range(): PHP 8.3 refuses a step wider than the range
+        }
+
+        return $values;
+    }
+
+    /** Digits the pattern matched, so the conversion cannot fail. */
+    private static function number(string $digits): int
+    {
+        return (int) $digits;
+    }
+}

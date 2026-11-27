@@ -9,14 +9,16 @@ use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * Wraps a generator-based coroutine as an Awaitable, so it can be yielded
- * from inside another coroutine.
+ * Wraps a generator function as an Awaitable, so one coroutine can yield
+ * another and wait for its result.
  *
  * Preconditions: each toPromise() runs the factory again — a second call
  * starts a second run — so call it once and share the promise; the factory
  * must return a Generator.
  *
  * Thread-safety: runs on the loop it was given.
+ *
+ * Side effects: toPromise() starts the coroutine through AsyncRunner.
  *
  * Example:
  *
@@ -25,7 +27,7 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  *     $fetchUser = static fn (int $id): GeneratorCoroutine => new GeneratorCoroutine(
  *         static function () use ($http, $id): \Generator {
- *             $row = yield $http->getAsync("/users/{$id}");
+ *             $row = yield $http->getAsync('/users/' . $id);
  *
  *             return new User(id: $row['id'], name: $row['name']);
  *         },
@@ -34,8 +36,12 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  *     AsyncRunner::run(static function () use ($fetchUser): \Generator {
  *         $user = yield $fetchUser(42); // waits for the inner coroutine
- *         print "{$user->name}\n";
+ *         print $user->name . "\n";
  *     }, $loop);
+ *
+ * References: ADR-001 (Independent Promise/A+ Implementation).
+ *
+ * @see https://www.php.net/manual/en/language.generators.php
  *
  * @template TValue
  *

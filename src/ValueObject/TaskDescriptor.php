@@ -7,10 +7,16 @@ namespace KaririCode\Async\ValueObject;
 use KaririCode\Async\Enum\TaskPriority;
 
 /**
- * Immutable descriptor for a scheduled task.
+ * The handle a scheduler returns for a delayed, recurring or cron task:
+ * its id, its priority, when it was scheduled and, for a recurring task,
+ * its interval. Pass it back to cancel or unregister the task.
  *
- * Returned by Scheduler::delay() and Scheduler::every() as an opaque
- * handle for cancellation.
+ * Preconditions: built by TaskScheduler and CronScheduler; scheduledAt is
+ * Unix seconds read from the scheduler's clock.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
  *
  * Example:
  *
@@ -19,6 +25,10 @@ use KaririCode\Async\Enum\TaskPriority;
  *         printf("%s repeats every %.0f s\n", $descriptor->id, $descriptor->intervalSeconds);
  *     }
  *     $scheduler->cancel($descriptor);
+ *
+ * References: ADR-007 (Cron Expressions).
+ *
+ * @see https://github.com/KaririCode-PHP/async
  *
  * @since 4.0.0
  */

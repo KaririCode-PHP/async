@@ -7,22 +7,19 @@ namespace KaririCode\Async\Contract;
 use KaririCode\Async\Enum\PromiseState;
 
 /**
- * Promise/A+ compliant contract.
- *
- * Represents the eventual completion or failure of an asynchronous operation.
- * Independent of the EventLoop's Future — this contract supports full chaining,
- * aggregation, and coroutine composition on top of the event loop primitives.
- *
- * Spec compliance:
- *   - 2.1: A promise is in one of three states: Pending, Fulfilled, Rejected.
- *   - 2.2: then() returns a new promise (chaining).
- *   - 2.3: Resolution procedure handles thenables and promise adoption.
+ * The eventual result of an asynchronous operation, after Promises/A+:
+ * pending, then fulfilled with a value or rejected with a throwable, once.
+ * then(), catch() and finally() chain new promises; wait() blocks for the
+ * result.
  *
  * Preconditions: a promise settles once, and later settlements are ignored;
  * handlers run when it settles — deferred to the loop when there is one,
- * synchronously otherwise. wait() returns at once when settled and, with a
- * loop, suspends the fiber or runs the loop until then; without a loop,
- * wait() on a pending promise throws PromiseException (3015) at once.
+ * synchronously otherwise. wait() returns at once when settled. Pending, it
+ * waits through an event-loop suspension: in a fiber it parks the fiber; in
+ * {main} it runs the loop, which inside a loop callback is refused
+ * (kariricode/eventloop 2002), and a loop that runs out of work first
+ * throws 2003. Without a loop, wait() on a pending promise throws
+ * PromiseMisuseException (3015).
  *
  * Thread-safety: handlers run on the loop that owns the promise; settle it
  * from that loop's fibers.
@@ -31,14 +28,17 @@ use KaririCode\Async\Enum\PromiseState;
  * promise settles, deferred to the event loop; wait() runs the loop or
  * suspends the fiber until then.
  *
- * References: ADR-001 (Independent Promise/A+ Implementation).
- *
  * Example:
  *
  *     $promise
  *         ->then(static fn (int $total): int => $total * 2)
  *         ->catch(static fn (\Throwable $error): int => 0)
  *         ->finally(static fn () => print "settled\n");
+ *
+ * References: ADR-001 (Independent Promise/A+ Implementation); ADR-006
+ * (Waiting and Errors on kariricode/eventloop 4.2); Promises/A+.
+ *
+ * @see https://promisesaplus.com/
  *
  * @template TValue
  *

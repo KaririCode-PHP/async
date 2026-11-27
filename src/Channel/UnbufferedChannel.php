@@ -5,31 +5,25 @@ declare(strict_types=1);
 namespace KaririCode\Async\Channel;
 
 use KaririCode\Async\Contract\Channel;
-use KaririCode\Async\Exception\ChannelException;
+use KaririCode\Async\Exception\ChannelMisuseException;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * Unbuffered (rendezvous) channel — sender blocks until a receiver is ready
- * and vice versa. Guarantees strict synchronization between producer and
- * consumer on each exchange.
+ * A rendezvous channel: send() waits (in a fiber) until a receiver takes
+ * the value, and receive() until a sender brings one, so every exchange
+ * synchronises the two parties. The waiting is cooperative: other fibers
+ * and callbacks run meanwhile.
  *
- * The blocking is cooperative: both send() and receive() schedule
- * deferred callbacks on the EventLoop, so other tasks continue to run.
- *
- * Preconditions: send() waits for a receiver and receive() for a sender,
- * both inside a fiber (they throw outside one); trySend() and tryReceive()
- * never suspend. Sending on a closed channel throws, and null is reserved as
- * the close signal.
+ * Preconditions: the rules of the Channel contract apply: no null, waits
+ * need a fiber, no send after close(). trySend() succeeds only when a
+ * receiver is already waiting, tryReceive() only when a sender is.
  *
  * Thread-safety: the fibers of one loop may send and receive concurrently;
  * the partner is resumed through that loop.
  *
  * Side effects: send() and receive() suspend the calling fiber until a
- * partner arrives; the partner is resumed through the event loop, and
- * close() wakes every waiter.
- *
- * References: ADR-002 (CSP-Style Channels for Inter-Coroutine
- * Communication).
+ * partner arrives; the partner is resumed by a deferred callback on the
+ * loop, and close() wakes every waiting fiber.
  *
  * Example:
  *
@@ -38,9 +32,14 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  *     $handoff = new UnbufferedChannel($loop);
  *     $pool = new WorkerPool($loop);
- *     $pool->submit(static fn () => $handoff->send('ready')); // suspends until someone receives
+ *     $pool->submit(static fn () => $handoff->send('ready')); // waits until someone receives
  *     $pool->submit(static fn () => print $handoff->receive() . "\n");
  *     $loop->run();
+ *
+ * References: ADR-002 (CSP-Style Channels); ADR-003 (Null Sentinel
+ * Protocol); Go, "Channel types".
+ *
+ * @see https://go.dev/ref/spec#Channel_types
  *
  * @template TValue
  *
@@ -52,10 +51,15 @@ final class UnbufferedChannel implements Channel
 {
     private bool $closed = false;
 
-    /** @var \SplQueue<array{value: TValue, resume: callable}> Pending senders */
+    /**
+     * Senders waiting for a receiver, each with its value. wake(true): the
+     * value was taken; wake(false): the channel closed first.
+     *
+     * @var \SplQueue<array{value: TValue, wake: \Closure(bool): void}>
+     */
     private \SplQueue $senders;
 
-    /** @var \SplQueue<callable> Pending receivers */
+    /** @var \SplQueue<\Closure(TValue|null): void> Receivers waiting for a value, or null at close() */
     private \SplQueue $receivers;
 
     public function __construct(
@@ -68,82 +72,70 @@ final class UnbufferedChannel implements Channel
     #[\Override]
     public function send(mixed $value): void
     {
-        if ($this->closed) {
-            throw ChannelException::closed();
-        }
-
-        // If a receiver is already waiting, hand off directly
-        if (!$this->receivers->isEmpty()) {
-            $receiverResume = $this->receivers->dequeue();
-            $this->loop->defer(static fn() => $receiverResume($value));
-
+        if ($this->trySend($value)) {
             return;
         }
 
-        // Otherwise, suspend until a receiver arrives
+        if ($this->closed) {
+            throw ChannelMisuseException::closed();
+        }
+
         $fiber = \Fiber::getCurrent();
 
         if ($fiber === null) {
-            throw ChannelException::outsideFiber('UnbufferedChannel::send()');
+            throw ChannelMisuseException::outsideFiber('UnbufferedChannel::send()');
         }
 
         $this->senders->enqueue([
             'value' => $value,
-            'resume' => static fn() => $fiber->resume(),
+            'wake' => static function (bool $taken) use ($fiber): void {
+                $fiber->resume($taken);
+            },
         ]);
 
-        \Fiber::suspend();
-
-        // Woken by close() rather than by a receiver — channel closed while waiting
-        if ($this->isClosed()) {
-            throw ChannelException::closed();
+        if (\Fiber::suspend() !== true) {
+            throw ChannelMisuseException::closed(); // closed while waiting; the value was not taken
         }
     }
 
     #[\Override]
     public function receive(): mixed
     {
-        // If a sender is already waiting, take their value
-        if (!$this->senders->isEmpty()) {
-            $sender = $this->senders->dequeue();
-            $this->loop->defer(static fn() => ($sender['resume'])());
-
-            return $sender['value'];
+        if ($this->tryReceive($value)) {
+            return $value;
         }
 
-        // If closed and no pending senders → done
         if ($this->closed) {
             return null;
         }
 
-        // Otherwise, suspend until a sender arrives
         $fiber = \Fiber::getCurrent();
 
         if ($fiber === null) {
-            throw ChannelException::outsideFiber('UnbufferedChannel::receive()');
+            throw ChannelMisuseException::outsideFiber('UnbufferedChannel::receive()');
         }
 
-        $received = null;
-
-        $this->receivers->enqueue(static function (mixed $value) use (&$received, $fiber): void {
-            $received = $value;
-            $fiber->resume();
+        $this->receivers->enqueue(static function (mixed $value) use ($fiber): void {
+            $fiber->resume($value);
         });
 
-        \Fiber::suspend();
-
-        return $received;
+        /** @var TValue|null */
+        return \Fiber::suspend();
     }
 
     #[\Override]
     public function trySend(mixed $value): bool
     {
+        if ($value === null) {
+            throw ChannelMisuseException::nullSent();
+        }
+
         if ($this->closed || $this->receivers->isEmpty()) {
             return false;
         }
 
-        $receiverResume = $this->receivers->dequeue();
-        $this->loop->defer(static fn() => $receiverResume($value));
+        $receiver = $this->receivers->dequeue();
+        $this->loop->defer(static fn() => $receiver($value));
 
         return true;
     }
@@ -157,7 +149,7 @@ final class UnbufferedChannel implements Channel
 
         $sender = $this->senders->dequeue();
         $value = $sender['value'];
-        $this->loop->defer(static fn() => ($sender['resume'])());
+        $this->loop->defer(static fn() => ($sender['wake'])(true));
 
         return true;
     }
@@ -167,16 +159,14 @@ final class UnbufferedChannel implements Channel
     {
         $this->closed = true;
 
-        // Wake all pending receivers with null (sentinel for "closed")
         while (!$this->receivers->isEmpty()) {
-            $receiverResume = $this->receivers->dequeue();
-            $this->loop->defer(static fn() => $receiverResume(null));
+            $receiver = $this->receivers->dequeue();
+            $this->loop->defer(static fn() => $receiver(null));
         }
 
-        // Wake all pending senders — they will detect closed state and throw
         while (!$this->senders->isEmpty()) {
             $sender = $this->senders->dequeue();
-            $this->loop->defer(static fn() => ($sender['resume'])());
+            $this->loop->defer(static fn() => ($sender['wake'])(false));
         }
     }
 
@@ -195,6 +185,6 @@ final class UnbufferedChannel implements Channel
     #[\Override]
     public function count(): int
     {
-        return 0; // Unbuffered channels have no buffer
+        return 0;
     }
 }

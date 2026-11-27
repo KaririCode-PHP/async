@@ -8,43 +8,42 @@ use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Contract\Worker as WorkerContract;
 use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Enum\WorkerStatus;
-use KaririCode\Async\Exception\WorkerException;
+use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\WorkerCapacityException;
+use KaririCode\Async\Exception\WorkerMisuseException;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * Runs each submitted task inside its own Fiber.
+ * Runs each submitted task in a fiber of its own, started from a loop
+ * callback. A task that waits — on a channel or an event-loop suspension —
+ * suspends its fiber and the loop runs other tasks meanwhile; the promise
+ * submit() returns settles with the task's result or error.
  *
- * The fiber is started from a loop callback. When the task blocks — on a
- * channel send/receive or an EventLoop Suspension — its fiber suspends and
- * the loop goes on running other tasks; whoever wakes it (a channel, a
- * timer) resumes it from a later loop callback. The promise returned by
- * submit() settles with the task's result or error.
- *
- * `maxConcurrentFibers` caps tasks in flight, counted from submit() until
- * the task finishes, so a burst of submissions in one tick is capped too.
- * A task that waits forever keeps its slot.
- *
- * stop() rejects new submissions; tasks already in flight finish.
- *
- * Preconditions: at most maxConcurrentFibers tasks are in flight: submit()
- * beyond that throws WorkerFailureException (poolExhausted, 3030) instead of
- * queueing — WorkerPool adds a backlog; after stop(), submit() throws
- * WorkerMisuseException (3032).
+ * Preconditions: at most maxConcurrentFibers tasks are in flight, counted
+ * from submit() until the task ends, so a burst in one tick is capped too:
+ * submit() beyond that throws WorkerCapacityException (3030) instead of
+ * queueing — WorkerPool adds a backlog. After stop(), submit() throws
+ * WorkerMisuseException (3032); tasks in flight finish. A task that waits
+ * forever keeps its slot.
  *
  * Thread-safety: runs its tasks as fibers of one loop.
  *
  * Side effects: runs each submitted task in a new fiber started from the
  * event loop and settles the task's promise with its outcome.
  *
- * References: ADR-004 (Fiber-Based Worker Pool with Least-Loaded Dispatch).
- *
  * Example:
  *
  *     use KaririCode\Async\Worker\FiberWorker;
  *
  *     $worker = new FiberWorker('importer', $loop, maxConcurrentFibers: 4);
- *     $worker->submit(static fn (): int => importBatch())->then(static fn (int $rows) => print "{$rows} rows\n");
+ *     $worker->submit(static fn (): int => importBatch())->then(static fn (int $rows) => print $rows . " rows\n");
  *     $loop->run();
+ *
+ * References: ADR-004 (Fiber-Based Worker Pool); ADR-002 (CSP-Style
+ * Channels); ADR-005; ADR-006 (Waiting and Errors on kariricode/eventloop
+ * 4.2); PHP manual, Fibers.
+ *
+ * @see https://www.php.net/manual/en/language.fibers.php
  *
  * @since 4.0.0
  */
@@ -57,7 +56,11 @@ final class FiberWorker implements WorkerContract
         public readonly string $id,
         private readonly EventLoop $loop,
         private readonly int $maxConcurrentFibers = 16,
-    ) {}
+    ) {
+        if ($maxConcurrentFibers < 1) {
+            throw InvalidConfigurationException::invalidValue('maxConcurrentFibers', 'must be 1 or more');
+        }
+    }
 
     /**
      * @template TResult
@@ -70,11 +73,11 @@ final class FiberWorker implements WorkerContract
     public function submit(callable $task): PromiseContract
     {
         if ($this->status === WorkerStatus::Stopped) {
-            throw WorkerException::alreadyStopped();
+            throw WorkerMisuseException::stopped();
         }
 
         if ($this->activeFibers >= $this->maxConcurrentFibers) {
-            throw WorkerException::poolExhausted($this->maxConcurrentFibers);
+            throw WorkerCapacityException::atCapacity($this->maxConcurrentFibers);
         }
 
         /** @var Deferred<TResult> $deferred */

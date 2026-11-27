@@ -5,23 +5,39 @@ declare(strict_types=1);
 namespace KaririCode\Async\Core;
 
 use KaririCode\Async\Contract\Promise as PromiseContract;
-use KaririCode\Async\Exception\PromiseException;
+use KaririCode\Async\Exception\AggregateException;
+use KaririCode\Async\Exception\PromiseMisuseException;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * Combinators for composing multiple promises.
+ * Combines promises: all() fulfils when every promise does and rejects on
+ * the first rejection; race() settles like the first to settle; any()
+ * fulfils with the first fulfilment and rejects with AggregateException
+ * (3014) when all reject; allSettled() fulfils with every outcome.
  *
- * Modeled after the ES2020+ Promise static methods with the same
- * semantics: all(), race(), any(), allSettled().
+ * Preconditions: results keep the input's keys and order, whatever order
+ * the promises settle in (a repeated key from a generator keeps its last
+ * promise). all([]) and allSettled([]) fulfil with []; race([]) never
+ * settles; any([]) rejects with PromiseMisuseException (3016).
+ *
+ * Thread-safety: one loop; settle the inputs from its fibers.
+ *
+ * Side effects: registers a handler on each input promise; the result
+ * settles from those handlers.
  *
  * Example:
  *
  *     use KaririCode\Async\Core\PromiseAggregator;
  *
- *     $aggregator = new PromiseAggregator($loop);
- *     $aggregator->all(['user' => $userPromise, 'orders' => $ordersPromise]) // keys are kept
- *         ->then(static fn (array $results) => render($results['user'], $results['orders']));
- *     $fastest = $aggregator->race([$primary, $mirror]);
+ *     (new PromiseAggregator($loop))->all([
+ *         'user' => $users->findAsync(42),
+ *         'orders' => $orders->forUserAsync(42),
+ *     ])->then(static fn (array $results) => render($results['user'], $results['orders']));
+ *
+ * References: ADR-001 (Independent Promise/A+ Implementation); ADR-005;
+ * ECMAScript Promise combinators.
+ *
+ * @see https://tc39.es/ecma262/#sec-promise.all
  *
  * @since 4.0.0
  */
@@ -36,51 +52,41 @@ final class PromiseAggregator
     /**
      * Resolves when ALL promises fulfill, rejects on the FIRST rejection.
      *
-     * @param iterable<int|string, PromiseContract<mixed>> $promises
+     * @template TItem
      *
-     * @return PromiseContract<array<int|string, mixed>>
+     * @param iterable<int|string, PromiseContract<TItem>> $promises
+     *
+     * @return PromiseContract<array<int|string, TItem>>
      */
     public function all(iterable $promises): PromiseContract
     {
-        $items = $this->toArray($promises);
+        $items = $this->listed($promises);
 
         if ($items === []) {
-            /** @var array<int|string, mixed> $none */
+            /** @var array<int|string, TItem> $none */
             $none = [];
+
             return Promise::resolved($none, $this->loop);
         }
 
-        /** @var Deferred<array<int|string, mixed>> $deferred */
-
+        /** @var Deferred<array<int|string, TItem>> $deferred */
         $deferred = new Deferred($this->loop);
+        /** @var array<int|string, TItem> $results */
         $results = [];
         $remaining = count($items);
-        $settled = false;
 
         foreach ($items as $index => $promise) {
             $promise->then(
-                function (mixed $value) use ($index, &$results, &$remaining, &$settled, $deferred): void {
-                    if ($settled) {
-                        return;
-                    }
-
+                /** @param TItem $value */
+                static function (mixed $value) use ($index, $items, &$results, &$remaining, $deferred): void {
                     $results[$index] = $value;
-                    --$remaining;
 
-                    if ($remaining === 0) {
-                        $settled = true;
-                        ksort($results);
-                        $deferred->resolve($results);
+                    // Zero only when every promise fulfilled: a rejected one never counts down
+                    if (--$remaining === 0) {
+                        $deferred->resolve(self::inInputOrder($items, $results));
                     }
                 },
-                function (\Throwable $reason) use (&$settled, $deferred): void {
-                    if ($settled) {
-                        return;
-                    }
-
-                    $settled = true;
-                    $deferred->reject($reason);
-                },
+                $deferred->reject(...), // the first rejection decides; a Deferred settles once
             );
         }
 
@@ -92,41 +98,20 @@ final class PromiseAggregator
     /**
      * Settles with the FIRST promise to settle (fulfill or reject).
      *
-     * @param iterable<int|string, PromiseContract<mixed>> $promises
+     * @template TItem
      *
-     * @return PromiseContract<mixed>
+     * @param iterable<int|string, PromiseContract<TItem>> $promises
+     *
+     * @return PromiseContract<TItem>
      */
     public function race(iterable $promises): PromiseContract
     {
-        $items = $this->toArray($promises);
-
-        if ($items === []) {
-            // race([]) never settles — return a perpetually pending promise
-            return new Promise(loop: $this->loop);
-        }
-
+        /** @var Deferred<TItem> $deferred */
         $deferred = new Deferred($this->loop);
-        $settled = false;
 
-        foreach ($items as $promise) {
-            $promise->then(
-                function (mixed $value) use (&$settled, $deferred): void {
-                    if ($settled) {
-                        return;
-                    }
-
-                    $settled = true;
-                    $deferred->resolve($value);
-                },
-                function (\Throwable $reason) use (&$settled, $deferred): void {
-                    if ($settled) {
-                        return;
-                    }
-
-                    $settled = true;
-                    $deferred->reject($reason);
-                },
-            );
+        foreach ($this->listed($promises) as $promise) { // none: the result never settles
+            // The first settlement decides; a Deferred ignores the later ones
+            $promise->then($deferred->resolve(...), $deferred->reject(...));
         }
 
         return $deferred->promise;
@@ -138,50 +123,39 @@ final class PromiseAggregator
      * Resolves with the FIRST fulfillment. Rejects only when ALL reject
      * (AggregateException carries all rejection reasons).
      *
-     * @param iterable<int|string, PromiseContract<mixed>> $promises
+     * @template TItem
      *
-     * @return PromiseContract<mixed>
+     * @param iterable<int|string, PromiseContract<TItem>> $promises
+     *
+     * @return PromiseContract<TItem>
      */
     public function any(iterable $promises): PromiseContract
     {
-        $items = $this->toArray($promises);
+        $items = $this->listed($promises);
 
         if ($items === []) {
             return Promise::rejected(
-                PromiseException::emptyAggregate('any'),
+                PromiseMisuseException::nothingToAwait('PromiseAggregator::any()'),
                 $this->loop,
             );
         }
 
+        /** @var Deferred<TItem> $deferred */
         $deferred = new Deferred($this->loop);
         $errors = [];
         $remaining = count($items);
-        $settled = false;
 
         foreach ($items as $index => $promise) {
             $promise->then(
-                function (mixed $value) use (&$settled, $deferred): void {
-                    if ($settled) {
-                        return;
-                    }
-
-                    $settled = true;
-                    $deferred->resolve($value);
-                },
-                function (\Throwable $reason) use ($index, &$errors, &$remaining, &$settled, $deferred): void {
-                    if ($settled) {
-                        return;
-                    }
-
+                $deferred->resolve(...), // the first fulfilment decides; a Deferred settles once
+                static function (\Throwable $reason) use ($index, $items, &$errors, &$remaining, $deferred): void {
                     $errors[$index] = $reason;
-                    --$remaining;
 
-                    if ($remaining === 0) {
-                        $settled = true;
-                        ksort($errors);
-                        $deferred->reject(
-                            AggregateException::allRejected(array_values($errors)),
-                        );
+                    // Zero only when every promise rejected: a fulfilled one never counts down
+                    if (--$remaining === 0) {
+                        /** @var non-empty-list<\Throwable> $reasons one per promise, and there is at least one */
+                        $reasons = array_values(self::inInputOrder($items, $errors));
+                        $deferred->reject(AggregateException::allRejected($reasons));
                     }
                 },
             );
@@ -198,13 +172,15 @@ final class PromiseAggregator
      * Each result entry: ['status' => 'fulfilled', 'value' => ...] or
      *                     ['status' => 'rejected', 'reason' => ...].
      *
-     * @param iterable<int|string, PromiseContract<mixed>> $promises
+     * @template TItem
+     *
+     * @param iterable<int|string, PromiseContract<TItem>> $promises
      *
      * @return PromiseContract<array<int|string, array{status: string, value?: mixed, reason?: \Throwable}>>
      */
     public function allSettled(iterable $promises): PromiseContract
     {
-        $items = $this->toArray($promises);
+        $items = $this->listed($promises);
 
         if ($items === []) {
             /** @var array<int|string, array{status: string, value?: mixed, reason?: \Throwable}> $none */
@@ -221,22 +197,20 @@ final class PromiseAggregator
 
         foreach ($items as $index => $promise) {
             $promise->then(
-                function (mixed $value) use ($index, &$results, &$remaining, $deferred): void {
+                function (mixed $value) use ($index, $items, &$results, &$remaining, $deferred): void {
                     $results[$index] = ['status' => 'fulfilled', 'value' => $value];
                     --$remaining;
 
                     if ($remaining === 0) {
-                        ksort($results);
-                        $deferred->resolve($results);
+                        $deferred->resolve(self::inInputOrder($items, $results));
                     }
                 },
-                function (\Throwable $reason) use ($index, &$results, &$remaining, $deferred): void {
+                function (\Throwable $reason) use ($index, $items, &$results, &$remaining, $deferred): void {
                     $results[$index] = ['status' => 'rejected', 'reason' => $reason];
                     --$remaining;
 
                     if ($remaining === 0) {
-                        ksort($results);
-                        $deferred->resolve($results);
+                        $deferred->resolve(self::inInputOrder($items, $results));
                     }
                 },
             );
@@ -248,11 +222,35 @@ final class PromiseAggregator
     // ── Helpers ──────────────────────────────────────────────────────────
 
     /**
-     * @param iterable<int|string, PromiseContract<mixed>> $promises
+     * The results keyed and ordered like the input, whatever order the
+     * promises settled in.
      *
-     * @return array<int|string, PromiseContract<mixed>>
+     * @template TResult
+     *
+     * @param array<int|string, PromiseContract<mixed>> $items
+     * @param array<int|string, TResult>                $results one per item
+     *
+     * @return array<int|string, TResult>
      */
-    private function toArray(iterable $promises): array
+    private static function inInputOrder(array $items, array $results): array
+    {
+        $ordered = [];
+
+        foreach (array_keys($items) as $key) {
+            $ordered[$key] = $results[$key];
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * @template TItem
+     *
+     * @param iterable<int|string, PromiseContract<TItem>> $promises
+     *
+     * @return array<int|string, PromiseContract<TItem>>
+     */
+    private function listed(iterable $promises): array
     {
         if ($promises instanceof \Traversable) {
             return iterator_to_array($promises, true);

@@ -7,32 +7,27 @@ namespace KaririCode\Async\Worker;
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Enum\TaskPriority;
-use KaririCode\Async\Exception\WorkerException;
+use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\WorkerMisuseException;
 use KaririCode\AsyncPrimitives\Contract\MetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * Pool of FiberWorkers with least-loaded dispatch and priority scheduling.
+ * A fixed set of FiberWorkers: each task goes to the worker with the fewest
+ * fibers in flight, and when every worker is full it waits in a backlog,
+ * by priority and then in submission order, until a slot frees up.
  *
- * Manages a fixed set of workers. Tasks are dispatched to the worker
- * with the fewest active fibers (least-loaded). When all workers are
- * at max capacity, tasks queue in a priority-sorted backlog and are
- * drained as workers become available.
+ * ARFA 1.3: P3 (routes to the least-loaded worker), P5 (latency through an
+ * optional MetricsCollector).
  *
- * ARFA 1.3 compliance:
- *   P3 — Adaptive: routes to least-loaded worker.
- *   P5 — Observable: optional MetricsCollector integration.
- *
- * Preconditions: tasks go to the least-loaded worker and, when every worker
- * is full, wait in a priority backlog; after shutdown(), submit() throws
- * WorkerMisuseException (3032); latency is reported in milliseconds.
+ * Preconditions: after shutdown(), submit() throws WorkerMisuseException
+ * (3032) and the backlog's promises are rejected with it; tasks in flight
+ * finish. Latency is reported in milliseconds under async.worker.task.
  *
  * Thread-safety: one pool per loop; its workers are fibers of that loop.
  *
  * Side effects: hands tasks to its fiber workers, keeps submitted, completed
  * and failed totals, and reports task latency to its metrics collector.
- *
- * References: ADR-004 (Fiber-Based Worker Pool with Least-Loaded Dispatch).
  *
  * Example:
  *
@@ -45,15 +40,21 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *     $loop->run();
  *     printf("%d done, %d failed\n", $pool->totalCompleted, $pool->totalFailed);
  *
+ * References: ADR-004 (Fiber-Based Worker Pool).
+ *
+ * @see https://www.php.net/manual/en/class.splpriorityqueue.php
+ *
  * @since 4.0.0
  */
 final class WorkerPool
 {
-    /** @var list<FiberWorker> */
-    private array $workers = [];
+    /** @var non-empty-list<FiberWorker> */
+    private array $workers;
 
-    /** @var \SplPriorityQueue<int, WorkerTask<mixed>> */
+    /** @var \SplPriorityQueue<array{int, int}, WorkerTask<mixed>> By priority, then in submission order */
     private \SplPriorityQueue $backlog;
+
+    private int $backlogSequence = 0;
 
     private bool $stopped = false;
 
@@ -69,16 +70,18 @@ final class WorkerPool
         private readonly int $maxFibersPerWorker = 16,
         private readonly ?MetricsCollector $metrics = null,
     ) {
-        $this->backlog = new \SplPriorityQueue();
-        $this->backlog->setExtractFlags(\SplPriorityQueue::EXTR_DATA);
-
-        for ($i = 0; $i < $this->workerCount; ++$i) {
-            $this->workers[] = new FiberWorker(
-                id: "worker-{$i}",
-                loop: $this->loop,
-                maxConcurrentFibers: $this->maxFibersPerWorker,
-            );
+        if ($workerCount < 1) {
+            throw InvalidConfigurationException::invalidValue('workerCount', 'must be 1 or more');
         }
+
+        $this->backlog = new \SplPriorityQueue(); // extracts the data, the default
+        $workers = [new FiberWorker('worker-0', $this->loop, $maxFibersPerWorker)];
+
+        for ($i = 1; $i < $workerCount; ++$i) {
+            $workers[] = new FiberWorker('worker-' . $i, $this->loop, $maxFibersPerWorker);
+        }
+
+        $this->workers = $workers;
     }
 
     // ── Task Submission ──────────────────────────────────────────────────
@@ -97,21 +100,20 @@ final class WorkerPool
         TaskPriority $priority = TaskPriority::Normal,
     ): PromiseContract {
         if ($this->stopped) {
-            throw WorkerException::alreadyStopped();
+            throw WorkerMisuseException::stopped();
         }
 
         ++$this->totalSubmitted;
         /** @var Deferred<TResult> $deferred */
         $deferred = new Deferred($this->loop);
 
-        $worker = $this->selectWorker();
+        $worker = $this->leastLoaded();
 
-        if ($worker !== null && $worker->activeFibers < $this->maxFibersPerWorker) {
+        if ($worker->activeFibers < $this->maxFibersPerWorker) {
             $this->dispatch($worker, $task, $deferred);
         } else {
-            // Backlog — priority queue (lower enum value = higher priority)
-            $workerTask = new WorkerTask($task, $deferred, $priority, hrtime(true) / 1_000_000_000);
-            $this->backlog->insert($workerTask, -$priority->value);
+            // The largest priority leaves first: Critical (0) before Idle (4), then the earliest submitted
+            $this->backlog->insert(new WorkerTask($task, $deferred, $priority), [-$priority->value, -++$this->backlogSequence]);
         }
 
         return $deferred->promise;
@@ -119,23 +121,13 @@ final class WorkerPool
 
     // ── Worker Selection ─────────────────────────────────────────────────
 
-    /**
-     * Least-loaded selection: picks the active worker with fewest fibers.
-     */
-    private function selectWorker(): ?FiberWorker
+    /** The worker with the fewest fibers in flight; the first such one on a tie. */
+    private function leastLoaded(): FiberWorker
     {
-        $best = null;
-        $bestLoad = PHP_INT_MAX;
+        $best = $this->workers[0];
 
         foreach ($this->workers as $worker) {
-            if (!$worker->status->isActive()) {
-                continue;
-            }
-
-            $load = $worker->activeFibers;
-
-            if ($load < $bestLoad) {
-                $bestLoad = $load;
+            if ($worker->activeFibers < $best->activeFibers) {
                 $best = $worker;
             }
         }
@@ -174,9 +166,9 @@ final class WorkerPool
     private function drainBacklog(): void
     {
         while (!$this->backlog->isEmpty()) {
-            $worker = $this->selectWorker();
+            $worker = $this->leastLoaded();
 
-            if ($worker === null || $worker->activeFibers >= $this->maxFibersPerWorker) {
+            if ($worker->activeFibers >= $this->maxFibersPerWorker) {
                 break;
             }
 
@@ -189,34 +181,26 @@ final class WorkerPool
     // ── Lifecycle ────────────────────────────────────────────────────────
 
     /**
-     * Gracefully stops all workers. Pending backlog tasks are rejected.
+     * Stops the pool: later submissions throw WorkerMisuseException (3032),
+     * the backlog is rejected with it, and the tasks already running finish.
      */
     public function shutdown(): void
     {
-        $this->stopped = true;
+        $this->stopped = true; // the workers are the pool's own: nothing else submits to them
 
-        foreach ($this->workers as $worker) {
-            $worker->stop();
-        }
-
-        // Reject remaining backlog
         while (!$this->backlog->isEmpty()) {
             /** @var WorkerTask<mixed> $task */
             $task = $this->backlog->extract();
-            $task->deferred->reject(WorkerException::alreadyStopped());
+            $task->deferred->reject(WorkerMisuseException::stopped());
         }
     }
 
     // ── Metrics ──────────────────────────────────────────────────────────
 
+    /** @param int $start hrtime(true) when the task was dispatched, in nanoseconds */
     private function recordLatency(int $start): void
     {
-        if ($this->metrics === null) {
-            return;
-        }
-
-        $latencyMs = ((int) hrtime(true) - $start) / 1_000_000;
-        $this->metrics->recordLatency('async.worker.task', $latencyMs);
+        $this->metrics?->recordLatency('async.worker.task', (float) ((int) hrtime(true) - $start) / 1e6);
     }
 
     /** @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored */
