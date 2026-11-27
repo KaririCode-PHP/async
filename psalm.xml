@@ -1,18 +1,21 @@
 <?xml version="1.0"?>
 <psalm
     errorLevel="1"
-    resolveFromConfigFile="true"
+    phpVersion="8.4"
     findUnusedCode="false"
-    findUnusedBaselineEntry="true"
-    errorBaseline="psalm-baseline.xml"
+    findUnusedBaselineEntry="false"
+    ensureOverrideAttribute="false"
+    resolveFromConfigFile="true"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xmlns="https://getpsalm.org/schema/config"
-    xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd"
+    xsi:schemaLocation="https://getpsalm.org/schema/config .kcode/vendor/vimeo/psalm/config.xsd"
 >
     <projectFiles>
         <directory name="src"/>
-        <ignoreFiles>
-            <directory name="vendor"/>
-        </ignoreFiles>
     </projectFiles>
+    <!-- The PSR-16 and PSR-14 interfaces come with the toolchain (ADR-009); scanned, not analysed. -->
+    <extraFiles>
+        <directory name=".kcode/vendor/psr/simple-cache/src"/>
+        <directory name=".kcode/vendor/psr/event-dispatcher/src"/>
+    </extraFiles>
 </psalm>
