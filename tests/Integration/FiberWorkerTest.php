@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Async\Tests\Integration;
+
+use KaririCode\Async\Channel\UnbufferedChannel;
+use KaririCode\Async\Enum\WorkerStatus;
+use KaririCode\Async\Exception\ChannelException;
+use KaririCode\Async\Exception\WorkerException;
+use KaririCode\Async\Worker\FiberWorker;
+use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\TestCase;
+
+final class FiberWorkerTest extends TestCase
+{
+    public function testEachTaskRunsInsideAFiber(): void
+    {
+        $loop = new LoopDriver();
+        $where = null;
+
+        (new FiberWorker('w', $loop))
+            ->submit(static fn(): bool => \Fiber::getCurrent() !== null)
+            ->then(static function (bool $inFiber) use (&$where): void {
+                $where = $inFiber;
+            });
+        $loop->run();
+
+        self::assertTrue($where);
+    }
+
+    public function testTasksCommunicateThroughAnUnbufferedChannel(): void
+    {
+        $loop = new LoopDriver();
+        $worker = new FiberWorker('w', $loop);
+        $channel = new UnbufferedChannel($loop);
+        $received = null;
+
+        $worker->submit(static function () use ($channel): void {
+            foreach ([1, 2, 3] as $value) {
+                $channel->send($value);
+            }
+
+            $channel->close();
+        });
+        $worker->submit(static function () use ($channel): array {
+            $values = [];
+
+            while (($value = $channel->receive()) !== null) {
+                $values[] = $value;
+            }
+
+            return $values;
+        })->then(static function (array $values) use (&$received): void {
+            $received = $values;
+        });
+
+        $loop->run();
+
+        self::assertSame([1, 2, 3], $received);
+        self::assertSame(0, $worker->activeFibers);
+        self::assertSame(WorkerStatus::Idle, $worker->status);
+    }
+
+    public function testTaskCanAwaitAnEventLoopSuspension(): void
+    {
+        $loop = new LoopDriver();
+        $result = null;
+
+        (new FiberWorker('w', $loop))->submit(static function () use ($loop): string {
+            $suspension = $loop->createSuspension();
+            $loop->delay(0.01, static fn() => $suspension->resume('io-ready'));
+
+            return (string) $suspension->suspend();
+        })->then(static function (string $value) use (&$result): void {
+            $result = $value;
+        });
+        $loop->run();
+
+        self::assertSame('io-ready', $result);
+    }
+
+    public function testABurstOfSubmissionsIsCappedBeforeTheLoopRuns(): void
+    {
+        $worker = new FiberWorker('w', new LoopDriver(), maxConcurrentFibers: 2);
+        $worker->submit(static fn(): int => 1);
+        $worker->submit(static fn(): int => 2);
+
+        $this->expectException(WorkerException::class);
+        $worker->submit(static fn(): int => 3);
+    }
+
+    public function testAFailingTaskRejectsAndReleasesItsSlot(): void
+    {
+        $loop = new LoopDriver();
+        $worker = new FiberWorker('w', $loop, maxConcurrentFibers: 1);
+        $error = null;
+
+        $worker->submit(static fn() => throw new \RuntimeException('boom'))
+            ->catch(static function (\Throwable $e) use (&$error): void {
+                $error = $e->getMessage();
+            });
+        $loop->run();
+
+        self::assertSame('boom', $error);
+        self::assertSame(0, $worker->activeFibers);
+    }
+
+    public function testBlockingChannelUseOutsideAFiberFailsWithAQueueError(): void
+    {
+        $this->expectException(ChannelException::class);
+        $this->expectExceptionCode(3023);
+
+        (new UnbufferedChannel(new LoopDriver()))->send('no receiver, no fiber');
+    }
+}

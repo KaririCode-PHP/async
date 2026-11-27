@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Async\Tests\Integration;
+
+use KaririCode\Async\Core\Deferred;
+use KaririCode\Async\Integration\CircuitBreakerBridge;
+use KaririCode\Async\Tests\Fixture\RecordingCircuitBreaker;
+use KaririCode\AsyncPrimitives\Exception\TimeoutException;
+use KaririCode\Contract\Resilience\CallNotPermittedException;
+use KaririCode\EventLoop\LoopDriver;
+use PHPUnit\Framework\TestCase;
+
+final class CircuitBreakerBridgeTest extends TestCase
+{
+    public function testASynchronousResultIsRecordedAsSuccess(): void
+    {
+        [$loop, $breaker, $bridge] = $this->bridge();
+
+        $outcome = $this->settle($loop, $bridge->execute(static fn(): string => 'ok'));
+
+        self::assertSame(['fulfilled', 'ok'], $outcome);
+        self::assertSame(['acquired', 'success'], $breaker->events);
+    }
+
+    public function testAPromiseThatRejectsLaterIsRecordedAsFailure(): void
+    {
+        [$loop, $breaker, $bridge] = $this->bridge();
+
+        $outcome = $this->settle($loop, $bridge->execute(static function () use ($loop) {
+            $deferred = new Deferred($loop);
+            $loop->delay(0.01, static fn() => $deferred->reject(new \RuntimeException('upstream down')));
+
+            return $deferred->promise;
+        }));
+
+        self::assertSame('rejected', $outcome[0]);
+        self::assertSame(['acquired', 'failure: upstream down'], $breaker->events, 'returning a promise is not a success');
+    }
+
+    public function testAPromiseThatFulfilsLaterIsRecordedAsSuccess(): void
+    {
+        [$loop, $breaker, $bridge] = $this->bridge();
+
+        $outcome = $this->settle($loop, $bridge->execute(static function () use ($loop) {
+            $deferred = new Deferred($loop);
+            $loop->delay(0.01, static fn() => $deferred->resolve(42));
+
+            return $deferred->promise;
+        }));
+
+        self::assertSame(['fulfilled', 42], $outcome);
+        self::assertSame(['acquired', 'success'], $breaker->events);
+    }
+
+    public function testARejectedAdmissionCarriesTheBreakersRetryAfterAndSkipsTheOperation(): void
+    {
+        [$loop, $breaker, $bridge] = $this->bridge(retryAfterSeconds: 30);
+        $breaker->open = true;
+        $ran = false;
+
+        $outcome = $this->settle($loop, $bridge->execute(static function () use (&$ran): void {
+            $ran = true;
+        }));
+
+        self::assertFalse($ran);
+        self::assertSame('rejected', $outcome[0]);
+        self::assertInstanceOf(CallNotPermittedException::class, $outcome[1]);
+        self::assertSame(30, $outcome[1]->retryAfterSeconds);
+        self::assertSame([], $breaker->events);
+        self::assertTrue($bridge->isOpen());
+    }
+
+    public function testATimeoutIsRecordedOnceAndTheLateOutcomeIsDropped(): void
+    {
+        [$loop, $breaker, $bridge] = $this->bridge();
+
+        $outcome = $this->settle($loop, $bridge->execute(static function () use ($loop) {
+            $deferred = new Deferred($loop);
+            $loop->delay(0.05, static fn() => $deferred->resolve('too late'));
+
+            return $deferred->promise;
+        }, timeoutSeconds: 0.01));
+
+        self::assertSame('rejected', $outcome[0]);
+        self::assertInstanceOf(TimeoutException::class, $outcome[1]);
+        self::assertCount(2, $breaker->events);
+        self::assertSame('acquired', $breaker->events[0]);
+        self::assertStringStartsWith('failure: ', $breaker->events[1]);
+    }
+
+    /** @return array{LoopDriver, RecordingCircuitBreaker, CircuitBreakerBridge} */
+    private function bridge(?int $retryAfterSeconds = null): array
+    {
+        $loop = new LoopDriver();
+        $breaker = new RecordingCircuitBreaker($retryAfterSeconds);
+
+        return [$loop, $breaker, new CircuitBreakerBridge($breaker, $loop, defaultTimeoutSeconds: 1.0)];
+    }
+
+    /**
+     * @param \KaririCode\Async\Contract\Promise<mixed> $promise
+     * @return array{string, mixed}
+     */
+    private function settle(LoopDriver $loop, \KaririCode\Async\Contract\Promise $promise): array
+    {
+        $outcome = ['pending', null];
+        $promise->then(
+            static function (mixed $value) use (&$outcome): void {
+                $outcome = ['fulfilled', $value];
+            },
+            static function (\Throwable $error) use (&$outcome): void {
+                $outcome = ['rejected', $error];
+            },
+        );
+        $loop->run();
+
+        return $outcome;
+    }
+}

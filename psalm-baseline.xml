@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<files psalm-version="6.19.1@e2ca44251c1f1aa2e35452d426895746b47de64e">
+  <file src="src/Channel/BufferedChannel.php">
+    <MissingClosureReturnType>
+      <code><![CDATA[static fn() => $fiber->resume()]]></code>
+      <code><![CDATA[static fn() => $receiverResume($value)]]></code>
+      <code><![CDATA[static fn() => $receiverResume($value)]]></code>
+      <code><![CDATA[static fn() => $receiverResume(null)]]></code>
+      <code><![CDATA[static fn() => ($sender['resume'])()]]></code>
+      <code><![CDATA[static fn() => ($sender['resume'])()]]></code>
+      <code><![CDATA[static fn() => ($sender['resume'])()]]></code>
+      <code><![CDATA[static fn() => ($sender['resume'])()]]></code>
+    </MissingClosureReturnType>
+    <MixedAssignment>
+      <code><![CDATA[$received]]></code>
+    </MixedAssignment>
+    <MixedReturnStatement>
+      <code><![CDATA[$received]]></code>
+    </MixedReturnStatement>
+  </file>
+  <file src="src/Channel/UnbufferedChannel.php">
+    <MissingClosureReturnType>
+      <code><![CDATA[static fn() => $fiber->resume()]]></code>
+      <code><![CDATA[static fn() => $receiverResume($value)]]></code>
+      <code><![CDATA[static fn() => $receiverResume($value)]]></code>
+      <code><![CDATA[static fn() => $receiverResume(null)]]></code>
+      <code><![CDATA[static fn() => ($sender['resume'])()]]></code>
+      <code><![CDATA[static fn() => ($sender['resume'])()]]></code>
+      <code><![CDATA[static fn() => ($sender['resume'])()]]></code>
+    </MissingClosureReturnType>
+    <MixedAssignment>
+      <code><![CDATA[$received]]></code>
+    </MixedAssignment>
+    <MixedReturnStatement>
+      <code><![CDATA[$received]]></code>
+    </MixedReturnStatement>
+  </file>
+  <file src="src/Core/Promise.php">
+    <MixedArgument>
+      <code><![CDATA[$result]]></code>
+      <code><![CDATA[$v]]></code>
+      <code><![CDATA[$v]]></code>
+      <code><![CDATA[$value]]></code>
+    </MixedArgument>
+    <MixedAssignment>
+      <code><![CDATA[$result]]></code>
+    </MixedAssignment>
+    <MixedMethodCall>
+      <code><![CDATA[then]]></code>
+    </MixedMethodCall>
+    <MixedReturnStatement>
+      <code><![CDATA[$suspension->suspend()]]></code>
+    </MixedReturnStatement>
+    <PossiblyNullArgument>
+      <code><![CDATA[$this->value]]></code>
+    </PossiblyNullArgument>
+  </file>
+  <file src="src/Core/PromiseAggregator.php">
+    <MixedArgument>
+      <code><![CDATA[$value]]></code>
+      <code><![CDATA[$value]]></code>
+    </MixedArgument>
+    <MixedAssignment>
+      <code><![CDATA[$results[$index]]]></code>
+    </MixedAssignment>
+  </file>
+  <file src="src/Coroutine/AsyncRunner.php">
+    <MixedAssignment>
+      <code><![CDATA[$yielded]]></code>
+    </MixedAssignment>
+  </file>
+  <file src="src/Integration/CacheIntegration.php">
+    <MixedArgument>
+      <code><![CDATA[$cached]]></code>
+      <code><![CDATA[$this->cache->get($key, $default)]]></code>
+    </MixedArgument>
+  </file>
+  <file src="src/Integration/CircuitBreakerBridge.php">
+    <MixedAssignment>
+      <code><![CDATA[$result]]></code>
+    </MixedAssignment>
+  </file>
+  <file src="src/Integration/EventDispatchBridge.php">
+    <ArgumentTypeCoercion>
+      <code><![CDATA[$result]]></code>
+    </ArgumentTypeCoercion>
+  </file>
+  <file src="src/Scheduler/CronScheduler.php">
+    <PossiblyUndefinedArrayOffset>
+      <code><![CDATA[$step]]></code>
+      <code><![CDATA[$to]]></code>
+      <code><![CDATA[$to]]></code>
+    </PossiblyUndefinedArrayOffset>
+  </file>
+  <file src="src/Worker/WorkerPool.php">
+    <MixedArgument>
+      <code><![CDATA[$result]]></code>
+    </MixedArgument>
+  </file>
+</files>
