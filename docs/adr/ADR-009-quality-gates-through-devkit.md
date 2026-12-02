@@ -1,6 +1,6 @@
 # ADR-009 — Quality Gates through KaririCode Devkit, with the Root Configs
 
-**Status:** Accepted
+**Status:** Accepted; amended 2026-12-02 (KaririCode Devkit 1.3.1)
 **Date:** 2026-11-27
 
 ## Context
@@ -24,8 +24,8 @@ when `devkit.php` sets `'root_configs' => true`.
   installs them into `.kcode/`.
 - The configs live at the root (`phpstan.neon`, `psalm.xml`,
   `phpunit.xml.dist`, `infection.json5`, `.php-cs-fixer.dist.php`) and point
-  into `.kcode/vendor/`. `tools/complexity.php` checks the §13 budgets,
-  `tools/secret-scan.php` the tracked files, `tools/sbom.php` writes a
+  into `.kcode/vendor/`. `kcode complexity` checks the §13 budgets,
+  `kcode secret:scan` the tracked files, `kcode sbom` writes a
   CycloneDX 1.5 SBOM. The Psalm baseline is gone: its issues were fixed,
   mostly by typing the promise values honestly as `mixed` at the resolution
   procedure's boundary.
@@ -34,6 +34,13 @@ when `devkit.php` sets `'root_configs' => true`.
 - `composer.lock` is committed with the runtime only.
 - CI installs kcode by version and SHA-256, runs the gates on PHP 8.4, and
   the suites on PHP 8.5 with the lowest dependencies the constraints allow.
+
+Amended 2026-12-02: the complexity check, the secret scan and the SBOM
+run from KaririCode Devkit 1.3.1 (`kcode complexity`, `kcode secret:scan`,
+`kcode sbom`), which ships them since 1.3.0. The copies in `tools/` are
+gone, `tools/complexity-baseline.json` lists the accepted breaches, CI
+pins kcode 1.3.1 by version and SHA-256, and the tool versions pinned in
+`devkit.php` do not change.
 
 ## Consequences
 

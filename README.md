@@ -268,6 +268,20 @@ and messages start with `[AS_<code>]`.
 | 3032 | `WorkerMisuseException` | a stopped worker or pool |
 | 3040 | `InvalidConfigurationException` | an invalid cron expression |
 
+## Development
+
+The quality gates run through KaririCode Devkit (`kcode` 1.3.1), with
+the configs committed at the root; the package has no `require-dev`,
+Docker or Makefile.
+
+```bash
+composer install     # the runtime dependencies, from composer.lock
+kcode init           # the toolchain pinned in devkit.php, into .kcode/
+composer check       # style, PHPStan, Psalm, complexity, the suites, mutation
+composer security    # validate, audit of both locks, secret scan
+composer sbom        # CycloneDX 1.5 to sbom.cdx.json
+```
+
 ## Documentation
 
 - [SPEC-001](docs/spec/SPEC-001-async-component.md): the normative behaviour.
