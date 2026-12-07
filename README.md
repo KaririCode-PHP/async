@@ -1,16 +1,37 @@
 # KaririCode Async
 
-Promises, generator coroutines, channels, fiber workers and schedulers for
-PHP 8.4, on kariricode/eventloop. Everything runs on one thread and one
-loop: tasks interleave where a fiber waits, they do not run in parallel.
-
 [![CI](https://github.com/KaririCode-PHP/async/actions/workflows/ci.yml/badge.svg)](https://github.com/KaririCode-PHP/async/actions/workflows/ci.yml)
+[![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%202-blue)](#conformance)
+[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
 
-## Installation
+Promises, generator coroutines, channels, fiber workers and schedulers, on kariricode/eventloop.
 
-```bash
-composer require kariricode/async
-```
+Everything runs on one thread and one loop: tasks interleave where a fiber
+waits, they do not run in parallel.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Promises](#promises)
+- [Channels](#channels)
+- [Workers](#workers)
+- [Scheduling](#scheduling)
+- [Integrations](#integrations)
+- [Service provider](#service-provider)
+- [Errors](#errors)
+- [Conformance](#conformance)
+- [Development](#development)
+- [Documentation](#documentation)
+- [Security](#security)
+- [Contributing](#contributing)
+- [Changelog](#changelog)
+- [License](#license)
+
+## Requirements
 
 Requires PHP 8.4. Runtime dependencies: kariricode/eventloop,
 kariricode/async-primitives, kariricode/contract, kariricode/exception and
@@ -18,7 +39,13 @@ psr/clock. Optional: psr/simple-cache for `CacheIntegration`,
 psr/event-dispatcher for `EventDispatchBridge`, and a
 `ManualCircuitBreaker` (kariricode/contract) for `CircuitBreakerBridge`.
 
-## Quick start
+## Installation
+
+```bash
+composer require kariricode/async
+```
+
+## Usage
 
 ```php
 use KaririCode\Async\Core\Promise;
@@ -268,6 +295,19 @@ and messages start with `[AS_<code>]`.
 | 3032 | `WorkerMisuseException` | a stopped worker or pool |
 | 3040 | `InvalidConfigurationException` | an invalid cron expression |
 
+## Conformance
+
+| Standard | Declared in `composer.json` |
+|---|---|
+| KaririCode Specification | V4.3.3 |
+| ARFA | 1.3, level 2 |
+| OWASP ASVS | 5.0, level 1 |
+| Error codes | AS 3000–3049 |
+
+The ASVS 5.0 requirements, one by one, with the tests behind them:
+[SECURITY.md](SECURITY.md#asvs-50-requirement-map). The quality gates and their
+latest results: [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
+
 ## Development
 
 The quality gates run through KaririCode Devkit (`kcode` 1.3.1), with
@@ -289,6 +329,22 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 - [Quality report](docs/quality/QD-V433-COMPLIANCE.md): the gates and their numbers.
 - [CHANGELOG](CHANGELOG.md), [SECURITY](SECURITY.md), [CONTRIBUTING](CONTRIBUTING.md).
 
+## Security
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
+please do not open a public issue.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the code rules.
+Questions and bug reports go to
+[GitHub issues](https://github.com/KaririCode-PHP/async/issues); pull requests
+must pass `composer check`.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
-MIT
+[MIT](LICENSE) © Kariri PHP Framework
