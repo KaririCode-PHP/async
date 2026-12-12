@@ -28,6 +28,8 @@ use KaririCode\Exception\ConfigurationException;
  * ADR-005.
  *
  * @see https://promisesaplus.com/#point-48
+ *
+ * @api
  */
 final class PromiseMisuseException extends ConfigurationException
 {

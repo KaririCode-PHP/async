@@ -27,6 +27,8 @@ namespace KaririCode\Async\Enum;
  * @see https://www.php.net/manual/en/class.splpriorityqueue.php
  *
  * @since 4.0.0
+ *
+ * @api
  */
 enum TaskPriority: int
 {

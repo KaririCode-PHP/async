@@ -27,6 +27,8 @@ namespace KaririCode\Async\Enum;
  * @see https://promisesaplus.com/#promise-states
  *
  * @since 4.0.0
+ *
+ * @api
  */
 enum PromiseState: string
 {

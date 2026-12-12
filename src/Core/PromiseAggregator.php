@@ -40,6 +40,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * @see https://tc39.es/ecma262/#sec-promise.all
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class PromiseAggregator
 {

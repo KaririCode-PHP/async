@@ -37,6 +37,8 @@ use KaririCode\Async\Contract\Channel;
  * @implements \IteratorAggregate<int, TValue>
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class ChannelIterator implements \IteratorAggregate
 {

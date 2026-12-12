@@ -34,6 +34,8 @@ use KaririCode\Async\ValueObject\TaskDescriptor;
  * @see https://github.com/KaririCode-PHP/eventloop
  *
  * @since 4.0.0
+ *
+ * @api
  */
 interface Scheduler
 {

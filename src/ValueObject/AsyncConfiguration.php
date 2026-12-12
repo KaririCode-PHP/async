@@ -30,6 +30,8 @@ use KaririCode\Async\Exception\InvalidConfigurationException;
  * @see https://github.com/KaririCode-PHP/async
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final readonly class AsyncConfiguration
 {

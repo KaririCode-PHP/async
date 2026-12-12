@@ -32,6 +32,8 @@ use KaririCode\Exception\RuntimeException;
  * ADR-005.
  *
  * @see https://tc39.es/ecma262/#sec-aggregate-error-objects
+ *
+ * @api
  */
 final class AggregateException extends RuntimeException
 {

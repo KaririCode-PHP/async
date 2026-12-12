@@ -27,6 +27,8 @@ namespace KaririCode\Async\Contract;
  * @template TValue
  *
  * @since 4.0.0
+ *
+ * @api
  */
 interface Awaitable
 {

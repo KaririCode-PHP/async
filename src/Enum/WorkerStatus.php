@@ -26,6 +26,8 @@ namespace KaririCode\Async\Enum;
  * @see https://github.com/KaririCode-PHP/async
  *
  * @since 4.0.0
+ *
+ * @api
  */
 enum WorkerStatus: string
 {

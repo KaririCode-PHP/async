@@ -30,6 +30,8 @@ use KaririCode\Exception\RuntimeException;
  * Pool); ADR-005.
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
+ *
+ * @api
  */
 final class WorkerCapacityException extends RuntimeException
 {

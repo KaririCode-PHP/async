@@ -28,6 +28,8 @@ use KaririCode\Async\Enum\WorkerStatus;
  * @see https://www.php.net/manual/en/language.fibers.php
  *
  * @since 4.0.0
+ *
+ * @api
  */
 interface Worker
 {

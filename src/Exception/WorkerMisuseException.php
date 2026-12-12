@@ -28,6 +28,8 @@ use KaririCode\Exception\ConfigurationException;
  * Pool); ADR-005.
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
+ *
+ * @api
  */
 final class WorkerMisuseException extends ConfigurationException
 {

@@ -38,6 +38,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * @template TValue
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class BroadcastChannel
 {

@@ -42,6 +42,8 @@ use Psr\Clock\ClockInterface;
  * @see https://man7.org/linux/man-pages/man5/crontab.5.html
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class CronScheduler
 {

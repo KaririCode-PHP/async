@@ -30,6 +30,8 @@ use KaririCode\Async\Enum\PromiseState;
  * @see https://promisesaplus.com/#promise-states
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class PromiseInspector
 {

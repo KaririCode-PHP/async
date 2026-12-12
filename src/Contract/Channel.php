@@ -44,6 +44,8 @@ use KaririCode\Async\Exception\ChannelMisuseException;
  * @template TValue Never null: null signals a closed channel (ADR-003)
  *
  * @since 4.0.0
+ *
+ * @api
  */
 interface Channel extends \Countable
 {
