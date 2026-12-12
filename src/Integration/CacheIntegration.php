@@ -37,6 +37,8 @@ use Psr\SimpleCache\CacheInterface;
  * @see https://www.php-fig.org/psr/psr-16/
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class CacheIntegration
 {

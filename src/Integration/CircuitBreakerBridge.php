@@ -51,6 +51,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * @see https://martinfowler.com/bliki/CircuitBreaker.html
  *
  * @since 4.2.0
+ *
+ * @api
  */
 final class CircuitBreakerBridge
 {

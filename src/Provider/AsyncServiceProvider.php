@@ -50,6 +50,8 @@ use KaririCode\EventLoop\LoopFactory;
  * @see https://github.com/KaririCode-PHP/contract
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class AsyncServiceProvider implements ServiceProvider
 {

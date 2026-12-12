@@ -31,6 +31,8 @@ use KaririCode\Async\Enum\TaskPriority;
  * @see https://github.com/KaririCode-PHP/async
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final readonly class TaskDescriptor
 {

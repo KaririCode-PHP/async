@@ -31,6 +31,8 @@ use KaririCode\Exception\ConfigurationException;
  * ADR-003 (Null Sentinel Protocol); ADR-005.
  *
  * @see https://go.dev/ref/spec#Close
+ *
+ * @api
  */
 final class ChannelMisuseException extends ConfigurationException
 {

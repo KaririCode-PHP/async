@@ -46,6 +46,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * @see https://www.php.net/manual/en/language.fibers.php
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class FiberWorker implements WorkerContract
 {

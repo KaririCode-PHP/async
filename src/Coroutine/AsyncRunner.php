@@ -43,6 +43,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * @see https://www.php.net/manual/en/language.generators.php
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class AsyncRunner
 {

@@ -46,6 +46,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * @implements Channel<TValue>
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class UnbufferedChannel implements Channel
 {

@@ -48,6 +48,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * @implements Awaitable<TValue>
  *
  * @since 4.0.0
+ *
+ * @api
  */
 final class GeneratorCoroutine implements Awaitable
 {
