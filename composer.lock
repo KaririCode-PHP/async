@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fd34bc75f3efdf20ebe1f9e347528a63",
+    "content-hash": "3c6cfa7a676126d9e0886bc5b181b0dd",
     "packages": [
         {
             "name": "kariricode/async-primitives",
