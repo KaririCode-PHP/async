@@ -23,6 +23,7 @@ waits, they do not run in parallel.
 - [Scheduling](#scheduling)
 - [Integrations](#integrations)
 - [Service provider](#service-provider)
+- [Limits](#limits)
 - [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
@@ -275,6 +276,13 @@ $pool = $container->get(WorkerPool::class); // 8 workers on $loop
 The provider binds `PromiseAggregator`, `WorkerPool`, `TaskScheduler` (also
 as the `Scheduler` contract), `CronScheduler`, `ArfaAsyncProcessor` and
 `BroadcastChannel` as singletons on the container's loop.
+
+## Limits
+
+- Everything runs on one thread and one loop: tasks interleave only where a fiber suspends, not in parallel: CPU-bound work blocks every other task.
+- A worker-pool task that waits forever keeps its slot; the pool does not time it out ([ADR-004](docs/adr/ADR-004-worker-pool-strategy.md)).
+- A closed channel never reopens, so a retry policy must not retry a send to it ([ADR-005](docs/adr/ADR-005-exceptions-and-the-as-block.md)).
+- A promise that can never settle makes `wait()` in the main script throw instead of hanging ([ADR-006](docs/adr/ADR-006-waiting-and-errors-on-eventloop-4-2.md)).
 
 ## Errors
 
