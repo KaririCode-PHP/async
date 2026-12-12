@@ -60,8 +60,12 @@ final class Promise implements PromiseContract
 
     private ?\Throwable $reason = null;
 
-    /** @var list<array{onFulfilled: ?callable, onRejected: ?callable, child: self<mixed>}> */
-    private array $handlers = [];
+    /**
+     * First in, first out without renumbering on each dequeue (KC-PERF-003).
+     *
+     * @var \SplQueue<array{onFulfilled: ?callable, onRejected: ?callable, child: self<mixed>}>
+     */
+    private readonly \SplQueue $handlers;
 
     private ?EventLoop $loop;
 
@@ -73,6 +77,7 @@ final class Promise implements PromiseContract
     public function __construct(?callable $executor = null, ?EventLoop $loop = null)
     {
         $this->loop = $loop;
+        $this->handlers = new \SplQueue();
 
         if ($executor !== null) {
             try {
@@ -179,11 +184,11 @@ final class Promise implements PromiseContract
         /** @var self<TNext> $child */
         $child = new self(loop: $this->loop);
 
-        $this->handlers[] = [
+        $this->handlers->enqueue([
             'onFulfilled' => $onFulfilled,
             'onRejected' => $onRejected,
             'child' => $child,
-        ];
+        ]);
 
         if ($this->state->isSettled()) {
             $this->drainHandlers();
@@ -261,8 +266,8 @@ final class Promise implements PromiseContract
      */
     private function drainHandlers(): void
     {
-        while ($this->handlers !== []) {
-            $handler = array_shift($this->handlers);
+        while (!$this->handlers->isEmpty()) {
+            $handler = $this->handlers->dequeue();
             $fulfilled = $this->state === PromiseState::Fulfilled;
             $callback = $fulfilled ? $handler['onFulfilled'] : $handler['onRejected'];
             $child = $handler['child'];
