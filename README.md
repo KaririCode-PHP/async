@@ -239,6 +239,7 @@ such as `MON` are refused (3040).
 | `ArfaAsyncProcessor` | pipeline steps: `executeSequential()`, `executeParallel()`, `wrapStep()` |
 
 ```php
+// illustrative — needs a ManualCircuitBreaker, such as kariricode/circuit-breaker's
 use KaririCode\Async\Integration\CircuitBreakerBridge;
 
 // $breaker: a KaririCode\Contract\Resilience\ManualCircuitBreaker, such as kariricode/circuit-breaker's
@@ -257,6 +258,7 @@ operation does not run.
 ## Service provider
 
 ```php
+// illustrative — needs your application's container
 use KaririCode\Async\Provider\AsyncServiceProvider;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
 use KaririCode\Async\Worker\WorkerPool;
