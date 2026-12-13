@@ -10,6 +10,7 @@ declare(strict_types=1);
 // Integration\EventDispatchBridge, which users enable by installing the
 // interface package (suggest).
 return [
+    'quality_profile' => 'kariricode',
     'root_configs' => true,
     'tools' => [
         'phpunit' => '11.5.56',
