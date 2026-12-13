@@ -4,7 +4,7 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [4.3.0] — 2026-12-13
 
 This package's promises become kariricode/contract's promise port, through
 which a package that may not require this one composes them (ADR-010).
@@ -18,8 +18,11 @@ which a package that may not require this one composes them (ADR-010).
 - ADR-010; SPEC-001 §2, §3.5 and §10; the README's *Promises* section.
 
 ### Changed
-- `Contract\Promise` extends kariricode/contract's `Async\Promise`.
-- Requires kariricode/contract `^2.16`.
+- `Contract\Promise` extends kariricode/contract's `Async\Promise`. The
+  handlers `then()` accepts may return a promise, as the port's do: it was
+  adopted already, and the type now says so.
+- Requires kariricode/contract `^2.16`; the lock resolves 2.16.0.
+- QD-V460-COMPLIANCE measured again, on the CI run of pull request #8.
 
 ## [4.2.0] — 2026-11-27
 

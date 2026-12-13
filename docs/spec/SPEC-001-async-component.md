@@ -1,10 +1,10 @@
 # SPEC-001 — Async Component
 
-**Version:** 4.2.0
-**Date:** 2026-11-27
+**Version:** 4.3.0
+**Date:** 2026-12-13
 **Status:** Normative
 **Implements:** ARFA 1.3 P2 (Composition), P3 (Adaptive Routing), P4
-(Protocol Agnosticism), P5 (Observability); ADR-001 to ADR-009
+(Protocol Agnosticism), P5 (Observability); ADR-001 to ADR-010
 
 This specification replaces SPEC-001 to SPEC-003 of the 4.1 line. The key
 words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
