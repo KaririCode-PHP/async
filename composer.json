@@ -31,7 +31,7 @@
     "require": {
         "php": "^8.4",
         "kariricode/async-primitives": "^4.1",
-        "kariricode/contract": "^2.11",
+        "kariricode/contract": "^2.16",
         "kariricode/eventloop": "^4.2",
         "kariricode/exception": "^2.0.2",
         "psr/clock": "^1.0"

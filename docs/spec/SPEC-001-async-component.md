@@ -1,10 +1,10 @@
 # SPEC-001 — Async Component
 
-**Version:** 4.2.0
-**Date:** 2026-11-27
+**Version:** 4.3.0
+**Date:** 2026-12-13
 **Status:** Normative
 **Implements:** ARFA 1.3 P2 (Composition), P3 (Adaptive Routing), P4
-(Protocol Agnosticism), P5 (Observability); ADR-001 to ADR-009
+(Protocol Agnosticism), P5 (Observability); ADR-001 to ADR-010
 
 This specification replaces SPEC-001 to SPEC-003 of the 4.1 line. The key
 words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
@@ -26,7 +26,7 @@ package holds no process-wide loop and no static state.
 
 | Namespace | Type | Role |
 |---|---|---|
-| `Contract` | `Promise` | `then()`, `catch()`, `finally()`, `wait()` and the `$state` property (§3) |
+| `Contract` | `Promise` | `then()`, `catch()`, `finally()`, `wait()` and the `$state` property; extends kariricode/contract's `Async\Promise` (§3, ADR-010) |
 | `Contract` | `Awaitable` | Anything a coroutine can yield: `toPromise()` (§5) |
 | `Contract` | `Channel` | The channel operations (§6) |
 | `Contract` | `Worker` | `submit()`, `stop()`, `$id`, `$status` (§7) |
@@ -34,6 +34,7 @@ package holds no process-wide loop and no static state.
 | `Core` | `Promise` | The `Promise` implementation (§3) |
 | `Core` | `Deferred` | A promise and the right to settle it, kept apart (§3.6) |
 | `Core` | `PromiseAggregator` | `all()`, `race()`, `any()`, `allSettled()` (§4) |
+| `Core` | `PromiseFactory` | kariricode/contract's `Async\PromiseFactory` on one loop: `resolved()`, `rejected()` (§3.5, ADR-010) |
 | `Core` | `PromiseInspector` | `isPending()`, `isFulfilled()`, `isRejected()`, `isSettled()` |
 | `Coroutine` | `AsyncRunner` | `run()` and `parallel()` (§5) |
 | `Coroutine` | `GeneratorCoroutine` | A generator function as an `Awaitable` (§5) |
@@ -125,6 +126,13 @@ a rejected one. On a pending promise:
 return settled promises. `Promise::delay($seconds, $loop)` fulfils with
 null after `$seconds`; `Promise::defer($callable, $loop)` calls `$callable`
 on the next tick and settles with its result or failure.
+
+`Core\PromiseFactory`, built on one loop, implements kariricode/contract's
+`Async\PromiseFactory`: `resolved($value)` is `Promise::resolved($value,
+$loop)`, which adopts a promise or a thenable, and `rejected($reason)` is
+`Promise::rejected($reason, $loop)`. With `Contract\Promise` extending the
+contract's `Async\Promise`, a package that may not require this one
+composes these promises through kariricode/contract (ADR-010).
 
 ### 3.6 Deferred
 
@@ -352,8 +360,10 @@ Runs an operation, synchronous or returning a promise, under a
 `AsyncServiceProvider::register()` binds, as singletons on the container's
 `EventLoop` binding: `PromiseAggregator`, `WorkerPool` (`maxWorkers`
 workers), `TaskScheduler`, `CronScheduler`, `ArfaAsyncProcessor` and
-`BroadcastChannel` (`broadcastBufferCapacity`). The `Scheduler` contract
-resolves the `TaskScheduler` binding. Without an `EventLoop` binding it adds
+`BroadcastChannel` (`broadcastBufferCapacity`) and `PromiseFactory`. The
+`Scheduler` contract resolves the `TaskScheduler` binding, and
+kariricode/contract's `Async\PromiseFactory` the `PromiseFactory` one
+(ADR-010). Without an `EventLoop` binding it adds
 one from `LoopFactory`, which the application must run. A binding that
 resolves to the wrong type throws 3002 when a service is first resolved.
 `register()` resolves nothing; `boot()` does nothing.

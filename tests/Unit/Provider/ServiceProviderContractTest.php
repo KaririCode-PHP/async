@@ -7,12 +7,14 @@ namespace KaririCode\Async\Tests\Unit\Provider;
 use KaririCode\Async\Channel\BroadcastChannel;
 use KaririCode\Async\Contract\Scheduler;
 use KaririCode\Async\Core\PromiseAggregator;
+use KaririCode\Async\Core\PromiseFactory;
 use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Provider\AsyncServiceProvider;
 use KaririCode\Async\Scheduler\TaskScheduler;
 use KaririCode\Async\Tests\Fixture\ArrayContainer;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
 use KaririCode\Async\Worker\WorkerPool;
+use KaririCode\Contract\Async\PromiseFactory as PromiseFactoryPort;
 use KaririCode\Contract\DI\ServiceProvider;
 use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopDriver;
@@ -20,6 +22,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(AsyncServiceProvider::class)]
+#[\PHPUnit\Framework\Attributes\UsesClass(PromiseFactory::class)]
 #[CoversClass(AsyncConfiguration::class)]
 #[CoversClass(InvalidConfigurationException::class)]
 final class ServiceProviderContractTest extends TestCase
@@ -77,6 +80,18 @@ final class ServiceProviderContractTest extends TestCase
         (new AsyncServiceProvider())->register($container);
 
         self::assertSame($container->get(TaskScheduler::class), $container->get(Scheduler::class));
+    }
+
+    public function testTheContractsPromisePortResolvesToTheFactoryOnTheLoop(): void
+    {
+        $container = new ArrayContainer();
+        $container->instance(EventLoop::class, new LoopDriver());
+        (new AsyncServiceProvider())->register($container);
+
+        $promises = $container->get(PromiseFactoryPort::class);
+
+        self::assertInstanceOf(PromiseFactory::class, $promises);
+        self::assertSame($container->get(PromiseFactory::class), $promises);
     }
 
     public function testABindingThatIsNotAnEventLoopIsRefused(): void

@@ -77,7 +77,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(38, self::types(), 'src/ holds the 38 types of SPEC-001 §2');
+        self::assertCount(39, self::types(), 'src/ holds the 39 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -307,7 +307,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = glob(self::ROOT . '/docs/adr/ADR-[0-9][0-9][0-9]-*.md') ?: [];
-        self::assertCount(9, $adrs);
+        self::assertCount(10, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);
@@ -370,13 +370,13 @@ final class SpecConformanceTest extends TestCase
             [
                 'php' => '^8.4',
                 'kariricode/async-primitives' => '^4.1',
-                'kariricode/contract' => '^2.11',
+                'kariricode/contract' => '^2.16',
                 'kariricode/eventloop' => '^4.2',
                 'kariricode/exception' => '^2.0.2',
                 'psr/clock' => '^1.0',
             ],
             $composer['require'],
-            'ADR-006: eventloop 4.2 for handleErrorsWith() and its suspension rules; 2.0.2 is the first exception release with the AS block',
+            'ADR-006: eventloop 4.2 for handleErrorsWith() and its suspension rules; 2.0.2 is the first exception release with the AS block; ADR-010: contract 2.16 for the promise port',
         );
         self::assertSame(['psr/simple-cache', 'psr/event-dispatcher', 'kariricode/circuit-breaker'], array_keys($composer['suggest']), 'ADR-008');
         self::assertArrayNotHasKey('require-dev', $composer, 'the toolchain comes from devkit.php (ADR-009)');
