@@ -73,7 +73,7 @@ interface Promise extends PromisePort
      *
      * @template TNext
      *
-     * @param callable(\Throwable): (TNext|PromisePort<TNext>) $onRejected
+     * @param callable(\Throwable): TNext $onRejected
      *
      * @return self<TNext>
      */
