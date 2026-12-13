@@ -56,12 +56,13 @@ interface Promise extends PromisePort
      * Registers fulfillment and/or rejection handlers.
      *
      * Returns a new promise resolved by the return value of the invoked handler,
-     * or rejected if the handler throws.
+     * or rejected if the handler throws; a promise the handler returns is
+     * adopted.
      *
      * @template TNext
      *
-     * @param (callable(TValue): TNext)|null  $onFulfilled
-     * @param (callable(\Throwable): TNext)|null $onRejected
+     * @param (callable(TValue): (TNext|PromisePort<TNext>))|null $onFulfilled
+     * @param (callable(\Throwable): (TNext|PromisePort<TNext>))|null $onRejected
      *
      * @return self<TNext>
      */
@@ -72,7 +73,7 @@ interface Promise extends PromisePort
      *
      * @template TNext
      *
-     * @param callable(\Throwable): TNext $onRejected
+     * @param callable(\Throwable): (TNext|PromisePort<TNext>) $onRejected
      *
      * @return self<TNext>
      */

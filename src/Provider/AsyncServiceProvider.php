@@ -47,7 +47,8 @@ use KaririCode\EventLoop\LoopFactory;
  *     (new AsyncServiceProvider(new AsyncConfiguration(maxWorkers: 8)))->register($container);
  *
  * References: kariricode/contract DI\ServiceProvider; ADR-006 (Waiting and
- * Errors on kariricode/eventloop 4.2).
+ * Errors on kariricode/eventloop 4.2); ADR-010 (the contract's promise
+ * port).
  *
  * @see https://github.com/KaririCode-PHP/contract
  *

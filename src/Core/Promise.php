@@ -7,6 +7,7 @@ namespace KaririCode\Async\Core;
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Enum\PromiseState;
 use KaririCode\Async\Exception\PromiseMisuseException;
+use KaririCode\Contract\Async\Promise as PromisePort;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
@@ -41,7 +42,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *     $ready = Promise::resolved('cached', $loop); // already fulfilled
  *
  * References: ADR-001 (Independent Promise/A+ Implementation); ADR-006
- * (Waiting and Errors on kariricode/eventloop 4.2); Promises/A+.
+ * (Waiting and Errors on kariricode/eventloop 4.2); ADR-010 (the
+ * contract's promise port); Promises/A+.
  *
  * @see https://promisesaplus.com/
  *
@@ -175,8 +177,8 @@ final class Promise implements PromiseContract
     /**
      * @template TNext
      *
-     * @param (callable(TValue): TNext)|null  $onFulfilled
-     * @param (callable(\Throwable): TNext)|null $onRejected
+     * @param (callable(TValue): (TNext|PromisePort<TNext>))|null $onFulfilled
+     * @param (callable(\Throwable): (TNext|PromisePort<TNext>))|null $onRejected
      *
      * @return PromiseContract<TNext>
      */
