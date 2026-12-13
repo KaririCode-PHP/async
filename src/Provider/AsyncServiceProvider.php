@@ -7,12 +7,14 @@ namespace KaririCode\Async\Provider;
 use KaririCode\Async\Channel\BroadcastChannel;
 use KaririCode\Async\Contract\Scheduler as SchedulerContract;
 use KaririCode\Async\Core\PromiseAggregator;
+use KaririCode\Async\Core\PromiseFactory;
 use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Integration\ArfaAsyncProcessor;
 use KaririCode\Async\Scheduler\CronScheduler;
 use KaririCode\Async\Scheduler\TaskScheduler;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
 use KaririCode\Async\Worker\WorkerPool;
+use KaririCode\Contract\Async\PromiseFactory as PromiseFactoryPort;
 use KaririCode\Contract\DI\BindableContainer;
 use KaririCode\Contract\DI\ServiceProvider;
 use KaririCode\EventLoop\Contract\EventLoop;
@@ -71,6 +73,8 @@ final class AsyncServiceProvider implements ServiceProvider
         get => [
             PromiseAggregator::class => fn(EventLoop $loop) => new PromiseAggregator($loop),
 
+            PromiseFactory::class => fn(EventLoop $loop) => new PromiseFactory($loop),
+
             WorkerPool::class => fn(EventLoop $loop) => new WorkerPool(
                 loop: $loop,
                 workerCount: $this->config->maxWorkers,
@@ -112,6 +116,9 @@ final class AsyncServiceProvider implements ServiceProvider
 
         // The contract resolves the class binding, the singleton: one scheduler for both
         $container->bind(SchedulerContract::class, fn(BindableContainer $c): object => $this->scheduler($c));
+
+        // kariricode/contract's promise port resolves the factory on the same loop (ADR-010)
+        $container->bind(PromiseFactoryPort::class, static fn(BindableContainer $c): mixed => $c->get(PromiseFactory::class));
     }
 
     #[\Override]

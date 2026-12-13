@@ -6,6 +6,21 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+This package's promises become kariricode/contract's promise port, through
+which a package that may not require this one composes them (ADR-010).
+
+### Added
+- `Core\PromiseFactory`, kariricode/contract's `Async\PromiseFactory` on one
+  event loop: `resolved()` and `rejected()`.
+- `AsyncServiceProvider` binds `PromiseFactory` as a singleton on the
+  container's loop, and the contract's `Async\PromiseFactory` to the same
+  instance.
+- ADR-010; SPEC-001 §2, §3.5 and §10; the README's *Promises* section.
+
+### Changed
+- `Contract\Promise` extends kariricode/contract's `Async\Promise`.
+- Requires kariricode/contract `^2.16`.
+
 ## [4.2.0] — 2026-11-27
 
 First published release. The code is the reviewed 4.2.0 (2026-09-30),

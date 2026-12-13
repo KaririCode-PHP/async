@@ -108,6 +108,13 @@ fiber; in `{main}` it runs the loop until the promise settles; inside a
 loop callback, outside a fiber, kariricode/eventloop refuses it (2002); and
 a promise without a loop cannot be waited for while pending (3015).
 
+Every `Promise` is kariricode/contract's `Async\Promise`, and
+`Core\PromiseFactory` its `Async\PromiseFactory` on one loop, so a package
+that may not require this one, such as kariricode/framework for the
+pipeline of ARFA 1.3's Algorithm 2, composes these promises through the
+contract ([ADR-010](docs/adr/ADR-010-the-contracts-promise-port.md)). The
+service provider binds the factory under the contract's name.
+
 ## Channels
 
 Channels pass values between fibers, as in Go. `send()` and `receive()`

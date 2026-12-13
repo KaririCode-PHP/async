@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Async\Contract;
 
 use KaririCode\Async\Enum\PromiseState;
+use KaririCode\Contract\Async\Promise as PromisePort;
 
 /**
  * The eventual result of an asynchronous operation, after Promises/A+:
@@ -35,16 +36,21 @@ use KaririCode\Async\Enum\PromiseState;
  *         ->catch(static fn (\Throwable $error): int => 0)
  *         ->finally(static fn () => print "settled\n");
  *
+ * It extends kariricode/contract's Async\Promise, the port a package that
+ * may not require this one composes through (ADR-010).
+ *
  * References: ADR-001 (Independent Promise/A+ Implementation); ADR-006
- * (Waiting and Errors on kariricode/eventloop 4.2); Promises/A+.
+ * (Waiting and Errors on kariricode/eventloop 4.2); ADR-010 (the
+ * contract's promise port); Promises/A+.
  *
  * @see https://promisesaplus.com/
  *
  * @template TValue
+ * @extends PromisePort<TValue>
  *
  * @since 4.0.0
  */
-interface Promise
+interface Promise extends PromisePort
 {
     /**
      * Registers fulfillment and/or rejection handlers.
