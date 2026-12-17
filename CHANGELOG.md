@@ -38,6 +38,9 @@ names and their code, and only their namespaces change.
   argument by the name the implementation gives. The calls to a PSR-16
   cache in `CacheIntegration` stay positional, since PSR-16 does not
   promise the names of its parameters.
+- The lock moves to kariricode/async-primitives 5.0.0,
+  kariricode/contract 2.16.1, kariricode/eventloop 5.0.0 and
+  kariricode/exception 2.1.12.
 
 ### Added
 
