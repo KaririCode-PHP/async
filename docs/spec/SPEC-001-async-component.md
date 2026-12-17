@@ -36,18 +36,18 @@ package holds no process-wide loop and no static state.
 | `Core` | `PromiseAggregator` | `all()`, `race()`, `any()`, `allSettled()` (§4) |
 | `Core` | `PromiseFactory` | kariricode/contract's `Async\PromiseFactory` on one loop: `resolved()`, `rejected()` (§3.5, ADR-010) |
 | `Core` | `PromiseInspector` | `isPending()`, `isFulfilled()`, `isRejected()`, `isSettled()` |
-| `Coroutine` | `AsyncRunner` | `run()` and `parallel()` (§5) |
-| `Coroutine` | `GeneratorCoroutine` | A generator function as an `Awaitable` (§5) |
-| `Channel` | `UnbufferedChannel` | The rendezvous channel (§6.2) |
-| `Channel` | `BufferedChannel` | The channel with a fixed buffer (§6.3) |
-| `Channel` | `BroadcastChannel` | Lossy fan-out to subscribers (§6.4) |
-| `Channel` | `ChannelIterator` | `foreach` over a channel until it closes (§6.5) |
-| `Worker` | `FiberWorker` | One worker: each task in a fiber of its own (§7.1) |
-| `Worker` | `WorkerPool` | Least-loaded dispatch and a priority backlog (§7.2) |
-| `Worker` | `WorkerTask` | A backlog entry: the task, its deferred and its priority |
-| `Scheduler` | `TaskScheduler` | The `Scheduler` implementation (§8.1) |
-| `Scheduler` | `CronScheduler` | Tasks on cron expressions (§8.2) |
-| `Scheduler` | `CronExpression` | A parsed five-field expression (§8.3) |
+| `Core\Coroutine` | `AsyncRunner` | `run()` and `parallel()` (§5) |
+| `Core\Coroutine` | `GeneratorCoroutine` | A generator function as an `Awaitable` (§5) |
+| `Core\Channel` | `UnbufferedChannel` | The rendezvous channel (§6.2) |
+| `Core\Channel` | `BufferedChannel` | The channel with a fixed buffer (§6.3) |
+| `Core\Channel` | `BroadcastChannel` | Lossy fan-out to subscribers (§6.4) |
+| `Core\Channel` | `ChannelIterator` | `foreach` over a channel until it closes (§6.5) |
+| `Core\Worker` | `FiberWorker` | One worker: each task in a fiber of its own (§7.1) |
+| `Core\Worker` | `WorkerPool` | Least-loaded dispatch and a priority backlog (§7.2) |
+| `Core\Worker` | `WorkerTask` | A backlog entry: the task, its deferred and its priority |
+| `Core\Scheduler` | `TaskScheduler` | The `Scheduler` implementation (§8.1) |
+| `Core\Scheduler` | `CronScheduler` | Tasks on cron expressions (§8.2) |
+| `Core\Scheduler` | `CronExpression` | A parsed five-field expression (§8.3) |
 | `Integration` | `ArfaAsyncProcessor` | Sequential and parallel steps (§9.1) |
 | `Integration` | `CacheIntegration` | A PSR-16 cache through promises (§9.2) |
 | `Integration` | `EventDispatchBridge` | A PSR-14 dispatch through a promise (§9.3) |

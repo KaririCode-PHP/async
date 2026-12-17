@@ -30,9 +30,9 @@
     },
     "require": {
         "php": "^8.4",
-        "kariricode/async-primitives": "^4.1",
+        "kariricode/async-primitives": "^5.0",
         "kariricode/contract": "^2.16",
-        "kariricode/eventloop": "^4.2",
+        "kariricode/eventloop": "^5.0",
         "kariricode/exception": "^2.0.2",
         "psr/clock": "^1.0"
     },
@@ -71,7 +71,7 @@
             "error-code-range": "AS 3000–3049"
         },
         "branch-alias": {
-            "dev-main": "4.x-dev"
+            "dev-main": "5.x-dev"
         }
     },
     "scripts": {

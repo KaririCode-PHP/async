@@ -240,7 +240,7 @@ final class SpecConformanceTest extends TestCase
 
             self::assertGreaterThan(0, $factories, $type->getName());
             // AggregateException builds through its own constructor, which passes the code on
-            $code = $type->getConstructor()?->getDeclaringClass()->getName() === $type->getName() ? '/parent::__construct\(\s*+(?!AsCode::)/' : '/new self\(\s*+(?!AsCode::)/';
+            $code = $type->getConstructor()?->getDeclaringClass()->getName() === $type->getName() ? '/parent::__construct\(\s*+(?!(?:(?:error)?[cC]ode:\s*+)?AsCode::)/' : '/new self\(\s*+(?!(?:(?:error)?[cC]ode:\s*+)?AsCode::)/';
             self::assertSame(0, preg_match($code, $source), $type->getName() . ': every code is an AsCode case');
             self::assertFalse(self::interpolates($source), $type->getName() . ': no interpolated values; identifiers go through quote() (E-047)');
         }
@@ -369,9 +369,9 @@ final class SpecConformanceTest extends TestCase
         self::assertSame(
             [
                 'php' => '^8.4',
-                'kariricode/async-primitives' => '^4.1',
+                'kariricode/async-primitives' => '^5.0',
                 'kariricode/contract' => '^2.16',
-                'kariricode/eventloop' => '^4.2',
+                'kariricode/eventloop' => '^5.0',
                 'kariricode/exception' => '^2.0.2',
                 'psr/clock' => '^1.0',
             ],

@@ -4,6 +4,47 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/).
 
+## [5.0.0] — 2026-12-17
+
+The folders of `src/` follow the project structure of the KaririCode
+Specification (§31). No behaviour changes: the moved classes keep their
+names and their code, and only their namespaces change.
+
+### Changed
+
+- **Breaking:** only the roles of §31 stay at the top of `src/`
+  (`Contract`, `ValueObject`, `Core`, `Configuration`, `Exception`,
+  `Event`, `Integration`, `Provider`, plus `Enum` and `Attribute`); the
+  folders of the domain move under `Core/`. Update the imports:
+
+  | 4.x | 5.0 |
+  |---|---|
+  | `KaririCode\Async\Channel\` | `KaririCode\Async\Core\Channel\` |
+  | `KaririCode\Async\Coroutine\` | `KaririCode\Async\Core\Coroutine\` |
+  | `KaririCode\Async\Scheduler\` | `KaririCode\Async\Core\Scheduler\` |
+  | `KaririCode\Async\Worker\` | `KaririCode\Async\Core\Worker\` |
+
+- The tests mirror the new folders.
+- Every method call, static call and `new` with three or more arguments
+  in `src/` names them (§30): 14 calls.
+- Requires kariricode/async-primitives ^5.0, which moved its folders the
+  same way.
+- Requires kariricode/eventloop ^5.0, which moved its folders the same
+  way.
+- **Breaking for implementations:** a container given to
+  `AsyncServiceProvider` keeps the parameter names
+  `KaririCode\Contract\DI\BindableContainer::bind()` declares: the
+  provider calls it with named arguments (§30), and PHP binds a named
+  argument by the name the implementation gives. The calls to a PSR-16
+  cache in `CacheIntegration` stay positional, since PSR-16 does not
+  promise the names of its parameters.
+
+### Added
+
+- `tests/Conformance/ProjectStructureTest.php` keeps the folders of
+  `src/` and `tests/` to §31, and `NamedArgumentsTest.php` keeps the calls
+  to §30, on every run.
+
 ## [4.3.0] — 2026-12-13
 
 This package's promises become kariricode/contract's promise port, through

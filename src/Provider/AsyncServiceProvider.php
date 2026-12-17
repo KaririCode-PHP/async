@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Provider;
 
-use KaririCode\Async\Channel\BroadcastChannel;
 use KaririCode\Async\Contract\Scheduler as SchedulerContract;
+use KaririCode\Async\Core\Channel\BroadcastChannel;
 use KaririCode\Async\Core\PromiseAggregator;
 use KaririCode\Async\Core\PromiseFactory;
+use KaririCode\Async\Core\Scheduler\CronScheduler;
+use KaririCode\Async\Core\Scheduler\TaskScheduler;
+use KaririCode\Async\Core\Worker\WorkerPool;
 use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Integration\ArfaAsyncProcessor;
-use KaririCode\Async\Scheduler\CronScheduler;
-use KaririCode\Async\Scheduler\TaskScheduler;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
-use KaririCode\Async\Worker\WorkerPool;
 use KaririCode\Contract\Async\PromiseFactory as PromiseFactoryPort;
 use KaririCode\Contract\DI\BindableContainer;
 use KaririCode\Contract\DI\ServiceProvider;
@@ -104,13 +104,13 @@ final class AsyncServiceProvider implements ServiceProvider
     {
         if (!$container->has(EventLoop::class)) {
             // The services schedule work on this loop, so the application must be able to reach and run it
-            $container->bind(EventLoop::class, static fn(): EventLoop => LoopFactory::create(), singleton: true);
+            $container->bind(abstract: EventLoop::class, concrete: static fn(): EventLoop => LoopFactory::create(), singleton: true);
         }
 
         foreach ($this->factories as $id => $factory) {
             $container->bind(
-                $id,
-                fn(BindableContainer $c): object => $factory($this->loop($c)),
+                abstract: $id,
+                concrete: fn(BindableContainer $c): object => $factory($this->loop($c)),
                 singleton: true,
             );
         }
@@ -130,7 +130,7 @@ final class AsyncServiceProvider implements ServiceProvider
         $scheduler = $container->get(TaskScheduler::class);
 
         if (!$scheduler instanceof TaskScheduler) {
-            throw InvalidConfigurationException::invalidValue('TaskScheduler binding', 'must resolve to a KaririCode\\Async\\Scheduler\\TaskScheduler');
+            throw InvalidConfigurationException::invalidValue('TaskScheduler binding', 'must resolve to a KaririCode\\Async\\Core\\Scheduler\\TaskScheduler');
         }
 
         return $scheduler;

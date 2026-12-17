@@ -16,6 +16,7 @@ parameters:
         - .kcode/vendor/giorgiosironi/eris/src
         - .kcode/vendor/psr/simple-cache/src
         - .kcode/vendor/psr/event-dispatcher/src
+        - .kcode/vendor/nikic/php-parser/lib
     treatPhpDocTypesAsCertain: false
     cognitive_complexity:
         function: 15

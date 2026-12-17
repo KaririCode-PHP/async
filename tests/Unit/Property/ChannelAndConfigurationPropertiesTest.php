@@ -6,7 +6,7 @@ namespace KaririCode\Async\Tests\Unit\Property;
 
 use Eris\Generators;
 use Eris\TestTrait;
-use KaririCode\Async\Channel\BufferedChannel;
+use KaririCode\Async\Core\Channel\BufferedChannel;
 use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
 use KaririCode\EventLoop\LoopDriver;
