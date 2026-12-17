@@ -278,7 +278,7 @@ final class Promise implements PromiseContract
 
             $dispatch = function () use ($fulfilled, $callback, $child): void {
                 if ($callback !== null) {
-                    self::settleWithHandler($child, $callback, $fulfilled ? $this->value : $this->reason);
+                    self::settleWithHandler(child: $child, handler: $callback, outcome: $fulfilled ? $this->value : $this->reason);
                 } elseif ($this->reason !== null) {
                     $child->reject($this->reason); // no handler for a rejection: the child rejects alike
                 } else {

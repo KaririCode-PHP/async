@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Tests\Integration;
 
-use KaririCode\Async\Channel\UnbufferedChannel;
+use KaririCode\Async\Core\Channel\UnbufferedChannel;
+use KaririCode\Async\Core\Worker\FiberWorker;
 use KaririCode\Async\Enum\WorkerStatus;
 use KaririCode\Async\Exception\ChannelMisuseException;
 use KaririCode\Async\Exception\WorkerCapacityException;
-use KaririCode\Async\Worker\FiberWorker;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;

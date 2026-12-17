@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Tests\Unit\Provider;
 
-use KaririCode\Async\Channel\BroadcastChannel;
 use KaririCode\Async\Contract\Scheduler;
+use KaririCode\Async\Core\Channel\BroadcastChannel;
 use KaririCode\Async\Core\PromiseAggregator;
 use KaririCode\Async\Core\PromiseFactory;
+use KaririCode\Async\Core\Scheduler\TaskScheduler;
+use KaririCode\Async\Core\Worker\WorkerPool;
 use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Provider\AsyncServiceProvider;
-use KaririCode\Async\Scheduler\TaskScheduler;
 use KaririCode\Async\Tests\Fixture\ArrayContainer;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
-use KaririCode\Async\Worker\WorkerPool;
 use KaririCode\Contract\Async\PromiseFactory as PromiseFactoryPort;
 use KaririCode\Contract\DI\ServiceProvider;
 use KaririCode\EventLoop\Contract\EventLoop;

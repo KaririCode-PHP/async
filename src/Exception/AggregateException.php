@@ -43,9 +43,9 @@ final class AggregateException extends RuntimeException
     private function __construct(public readonly array $reasons)
     {
         parent::__construct(
-            AsCode::AllRejected,
-            sprintf('All %d promise(s) were rejected; the reasons are in $reasons, the first is chained.', \count($reasons)),
-            $reasons[0],
+            errorCode: AsCode::AllRejected,
+            message: sprintf('All %d promise(s) were rejected; the reasons are in $reasons, the first is chained.', \count($reasons)),
+            previous: $reasons[0],
         );
     }
 

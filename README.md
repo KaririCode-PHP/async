@@ -51,8 +51,8 @@ composer require kariricode/async
 ## Usage
 
 ```php
+use KaririCode\Async\Core\Coroutine\AsyncRunner;
 use KaririCode\Async\Core\Promise;
-use KaririCode\Async\Coroutine\AsyncRunner;
 use KaririCode\EventLoop\LoopFactory;
 
 $loop = LoopFactory::create(); // one per process or worker, passed to what needs it
@@ -122,9 +122,9 @@ suspend the calling fiber when they cannot proceed, so they run in a fiber:
 a `FiberWorker` task has one.
 
 ```php
-use KaririCode\Async\Channel\BufferedChannel;
-use KaririCode\Async\Channel\ChannelIterator;
-use KaririCode\Async\Worker\FiberWorker;
+use KaririCode\Async\Core\Channel\BufferedChannel;
+use KaririCode\Async\Core\Channel\ChannelIterator;
+use KaririCode\Async\Core\Worker\FiberWorker;
 use KaririCode\EventLoop\LoopFactory;
 
 $loop = LoopFactory::create();
@@ -164,8 +164,8 @@ flight. When all are full, tasks wait in a backlog, by priority and then in
 submission order.
 
 ```php
+use KaririCode\Async\Core\Worker\WorkerPool;
 use KaririCode\Async\Enum\TaskPriority;
-use KaririCode\Async\Worker\WorkerPool;
 use KaririCode\EventLoop\LoopFactory;
 
 $loop = LoopFactory::create();
@@ -189,8 +189,8 @@ passed as `metrics:`, receives each task's latency as `async.worker.task`.
 ## Scheduling
 
 ```php
+use KaririCode\Async\Core\Scheduler\TaskScheduler;
 use KaririCode\Async\Enum\TaskPriority;
-use KaririCode\Async\Scheduler\TaskScheduler;
 use KaririCode\Async\ValueObject\TaskDescriptor;
 use KaririCode\EventLoop\LoopFactory;
 
@@ -218,8 +218,8 @@ failing `every()` task keeps its schedule.
 `CronScheduler` runs tasks on five-field cron expressions, read in UTC:
 
 ```php
-use KaririCode\Async\Scheduler\CronExpression;
-use KaririCode\Async\Scheduler\CronScheduler;
+use KaririCode\Async\Core\Scheduler\CronExpression;
+use KaririCode\Async\Core\Scheduler\CronScheduler;
 use KaririCode\EventLoop\LoopFactory;
 
 $loop = LoopFactory::create();
@@ -268,9 +268,9 @@ operation does not run.
 
 ```php
 // illustrative — needs your application's container
+use KaririCode\Async\Core\Worker\WorkerPool;
 use KaririCode\Async\Provider\AsyncServiceProvider;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
-use KaririCode\Async\Worker\WorkerPool;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 // $container: a KaririCode\Contract\DI\BindableContainer
@@ -330,7 +330,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 36 public types tagged `@api` are covered: within 4.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 1 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 36 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 1 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Tests\Integration;
 
+use KaririCode\Async\Core\Coroutine\AsyncRunner;
 use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Core\PromiseAggregator;
-use KaririCode\Async\Coroutine\AsyncRunner;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
