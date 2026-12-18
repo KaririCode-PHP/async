@@ -11,6 +11,7 @@ use KaririCode\Async\Tests\Fixture\ArrayCache;
 use KaririCode\Async\Tests\Fixture\RecordingDispatcher;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CacheIntegration::class)]
@@ -18,7 +19,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(ArfaAsyncProcessor::class)]
 final class IntegrationsTest extends TestCase
 {
-    public function testCacheCallsRunOnALaterTickAndSettleWithTheirResults(): void
+    #[Test]
+    public function cacheCallsRunOnALaterTickAndSettleWithTheirResults(): void
     {
         $loop = new LoopDriver();
         $cache = new ArrayCache();
@@ -38,7 +40,8 @@ final class IntegrationsTest extends TestCase
         self::assertSame(['set rate ttl=60', 'get rate', 'get nothing', 'delete rate'], $cache->calls);
     }
 
-    public function testRememberComputesOnlyOnAMissAndStoresTheValue(): void
+    #[Test]
+    public function rememberComputesOnlyOnAMissAndStoresTheValue(): void
     {
         $loop = new LoopDriver();
         $cache = new ArrayCache();
@@ -60,7 +63,8 @@ final class IntegrationsTest extends TestCase
         self::assertSame(['get k', 'set k ttl=30', 'get k'], $cache->calls);
     }
 
-    public function testACacheFailureRejectsThePromise(): void
+    #[Test]
+    public function aCacheFailureRejectsThePromise(): void
     {
         $loop = new LoopDriver();
         $cache = new ArrayCache();
@@ -78,7 +82,8 @@ final class IntegrationsTest extends TestCase
         self::assertSame(['cache down', 'cache down', 'cache down', 'cache down'], $outcomes);
     }
 
-    public function testAnEventIsDispatchedOnALaterTick(): void
+    #[Test]
+    public function anEventIsDispatchedOnALaterTick(): void
     {
         $loop = new LoopDriver();
         $dispatcher = new RecordingDispatcher();
@@ -92,7 +97,8 @@ final class IntegrationsTest extends TestCase
         self::assertSame([$event], $dispatcher->dispatched);
     }
 
-    public function testAFailingListenerRejectsTheDispatch(): void
+    #[Test]
+    public function aFailingListenerRejectsTheDispatch(): void
     {
         $loop = new LoopDriver();
         $dispatcher = new RecordingDispatcher();
@@ -104,7 +110,8 @@ final class IntegrationsTest extends TestCase
         $promise->wait();
     }
 
-    public function testSequentialStepsPassTheirOutputOnAndAFailureSkipsTheRest(): void
+    #[Test]
+    public function sequentialStepsPassTheirOutputOnAndAFailureSkipsTheRest(): void
     {
         $loop = new LoopDriver();
         $processor = new ArfaAsyncProcessor($loop);
@@ -128,7 +135,8 @@ final class IntegrationsTest extends TestCase
         $failed->wait();
     }
 
-    public function testParallelStepsShareTheInputAndKeepTheirOrder(): void
+    #[Test]
+    public function parallelStepsShareTheInputAndKeepTheirOrder(): void
     {
         $loop = new LoopDriver();
         $processor = new ArfaAsyncProcessor($loop);

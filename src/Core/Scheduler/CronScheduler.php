@@ -6,6 +6,7 @@ namespace KaririCode\Async\Core\Scheduler;
 
 use KaririCode\Async\Enum\TaskPriority;
 use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\Async\ValueObject\TaskDescriptor;
 use KaririCode\AsyncPrimitives\Core\Clock\SystemClock;
 use KaririCode\EventLoop\Contract\EventLoop;
@@ -68,7 +69,7 @@ final class CronScheduler
         private readonly ClockInterface $clock = new SystemClock(),
     ) {
         if (!($pollIntervalSeconds > 0.0 && $pollIntervalSeconds <= 60.0)) {
-            throw InvalidConfigurationException::invalidValue('pollIntervalSeconds', 'must be above 0 and at most 60');
+            throw InvalidSettingException::pollInterval();
         }
     }
 

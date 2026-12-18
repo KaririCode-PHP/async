@@ -56,7 +56,7 @@ final class EventDispatchBridge
      */
     public function dispatchAsync(object $event): PromiseContract
     {
-        /** @var Deferred<TEvent> $deferred */
+        /** @var Deferred<TEvent> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
 
         $this->loop->defer(function () use ($event, $deferred): void {

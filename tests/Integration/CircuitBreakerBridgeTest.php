@@ -12,12 +12,14 @@ use KaririCode\AsyncPrimitives\Exception\TimeoutException;
 use KaririCode\Contract\Resilience\CallNotPermittedException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CircuitBreakerBridge::class)]
 final class CircuitBreakerBridgeTest extends TestCase
 {
-    public function testASynchronousResultIsRecordedAsSuccess(): void
+    #[Test]
+    public function aSynchronousResultIsRecordedAsSuccess(): void
     {
         [$loop, $breaker, $bridge] = $this->bridge();
 
@@ -27,7 +29,8 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertSame(['acquired', 'success'], $breaker->events);
     }
 
-    public function testAPromiseThatRejectsLaterIsRecordedAsFailure(): void
+    #[Test]
+    public function aPromiseThatRejectsLaterIsRecordedAsFailure(): void
     {
         [$loop, $breaker, $bridge] = $this->bridge();
 
@@ -42,7 +45,8 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertSame(['acquired', 'failure: upstream down'], $breaker->events, 'returning a promise is not a success');
     }
 
-    public function testAPromiseThatFulfilsLaterIsRecordedAsSuccess(): void
+    #[Test]
+    public function aPromiseThatFulfilsLaterIsRecordedAsSuccess(): void
     {
         [$loop, $breaker, $bridge] = $this->bridge();
 
@@ -57,7 +61,8 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertSame(['acquired', 'success'], $breaker->events);
     }
 
-    public function testARejectedAdmissionCarriesTheBreakersRetryAfterAndSkipsTheOperation(): void
+    #[Test]
+    public function aRejectedAdmissionCarriesTheBreakersRetryAfterAndSkipsTheOperation(): void
     {
         [$loop, $breaker, $bridge] = $this->bridge(retryAfterSeconds: 30);
         $breaker->open = true;
@@ -75,7 +80,8 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertTrue($bridge->isOpen());
     }
 
-    public function testATimeoutIsRecordedOnceAndTheLateOutcomeIsDropped(): void
+    #[Test]
+    public function aTimeoutIsRecordedOnceAndTheLateOutcomeIsDropped(): void
     {
         [$loop, $breaker, $bridge] = $this->bridge();
 
@@ -122,7 +128,8 @@ final class CircuitBreakerBridgeTest extends TestCase
         return $outcome;
     }
 
-    public function testAnInvalidTimeoutIsRefusedBeforeAPermitIsTaken(): void
+    #[Test]
+    public function anInvalidTimeoutIsRefusedBeforeAPermitIsTaken(): void
     {
         $breaker = new RecordingCircuitBreaker();
         $bridge = new CircuitBreakerBridge($breaker, new LoopDriver());
@@ -142,7 +149,8 @@ final class CircuitBreakerBridgeTest extends TestCase
         new CircuitBreakerBridge($breaker, new LoopDriver(), defaultTimeoutSeconds: 0.0);
     }
 
-    public function testAnOperationThatThrowsIsRecordedAsFailure(): void
+    #[Test]
+    public function anOperationThatThrowsIsRecordedAsFailure(): void
     {
         $loop = new LoopDriver();
         $breaker = new RecordingCircuitBreaker();
@@ -159,7 +167,8 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertSame(['acquired', 'failure: sync failure'], $breaker->events);
     }
 
-    public function testATimeoutBeforeTheOperationStartsSkipsIt(): void
+    #[Test]
+    public function aTimeoutBeforeTheOperationStartsSkipsIt(): void
     {
         $loop = new LoopDriver();
         $breaker = new RecordingCircuitBreaker();

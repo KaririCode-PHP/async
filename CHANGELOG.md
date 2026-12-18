@@ -4,6 +4,57 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/).
 
+## [6.0.0] — 2026-12-18
+
+Conformance with KaririCode Specification 4.8.1: each failure has its own
+final class, and the package moves to kariricode/eventloop 6.0. Promises,
+channels, workers and the schedulers behave as before.
+
+### Changed
+
+- **Breaking:** one final class per code (§8.4, E-073, E-074; ADR-011).
+  `InvalidSettingException`, `InvalidCapacityException`,
+  `InvalidCronExpressionException`, `ResolvedWithItselfException`,
+  `WaitWithoutLoopException`, `NothingToAwaitException`,
+  `ChannelClosedException`, `ChannelFullException`, `NullSentException` and
+  `OutsideFiberException` take the codes that three classes carried, built
+  by named constructors that take no text from their callers.
+  `InvalidConfigurationException`, `PromiseMisuseException` and
+  `ChannelMisuseException` become interfaces of the same names, so a
+  `catch` of them keeps working. The README's "Upgrading from 5.x" maps
+  every 5.x named constructor.
+- **Breaking:** the rules that took text name themselves:
+  `InvalidSettingException::belowOne()`, `notPositiveSeconds()`,
+  `pollInterval()`, `taskSchedulerBinding()`, `eventLoopBinding()`;
+  `InvalidCronExpressionException::fieldCount()`, `fieldSyntax()`,
+  `fieldRange()`. The setting, the cron expression and its field, the
+  channel method and the capacities are typed data.
+- A subscriber to a closed broadcast channel and a sender that waited when
+  its channel closed get messages of their own
+  (`ChannelClosedException::onSubscribe()`, `whileSending()`); a capacity
+  below 1 is no longer repeated in the message (E-047).
+- **Breaking:** requires kariricode/eventloop ^6.0.
+- The inline overrides of `src/` name the tool limitation they work around
+  (E-077); the empty results of `all()` and `allSettled()` and the closing
+  of a channel iterator need none.
+- Tests carry `#[Test]` and no `test` prefix (§19.8).
+- Declares KaririCode Specification 4.8.1; the toolchain is kcode 1.9.0.
+- The lock moves to kariricode/async-primitives 5.1.1, kariricode/contract
+  2.17.1, kariricode/eventloop 6.0.0 and kariricode/exception 2.2.1.
+
+### Added
+
+- `AsyncException`, the marker interface every exception of the package
+  implements, with `$errorCode`.
+- `tests/Conformance/ExceptionShapeTest.php` and `TestNamesTest.php` keep
+  the exceptions to §8.4 and the test names to §19.8 on every run;
+  `tests/Unit/Exception/NamedConstructorsTest.php` checks the code, the
+  family, the message and the data of every named constructor.
+
+### Fixed
+
+- `Contract\Promise` carries its `@api` tier.
+
 ## [5.0.0] — 2026-12-17
 
 The folders of `src/` follow the project structure of the KaririCode
@@ -199,5 +250,7 @@ Delivered as tarballs and never published:
   CSP channels, fiber workers, task and cron schedulers, and the cache,
   event and circuit-breaker bridges.
 
-[Unreleased]: https://github.com/KaririCode-PHP/async/compare/v4.2.0...HEAD
+[6.0.0]: https://github.com/KaririCode-PHP/async/compare/v5.0.0...v6.0.0
+[5.0.0]: https://github.com/KaririCode-PHP/async/compare/v4.3.0...v5.0.0
+[4.3.0]: https://github.com/KaririCode-PHP/async/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/KaririCode-PHP/async/releases/tag/v4.2.0

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Async\ValueObject;
 
 use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidSettingException;
 
 /**
  * What AsyncServiceProvider builds its services with: the number of
@@ -40,11 +41,11 @@ final readonly class AsyncConfiguration
         public int $broadcastBufferCapacity = 64,
     ) {
         if ($maxWorkers < 1) {
-            throw InvalidConfigurationException::invalidValue('maxWorkers', 'must be 1 or more');
+            throw InvalidSettingException::belowOne('maxWorkers');
         }
 
         if ($broadcastBufferCapacity < 1) {
-            throw InvalidConfigurationException::invalidValue('broadcastBufferCapacity', 'must be 1 or more');
+            throw InvalidSettingException::belowOne('broadcastBufferCapacity');
         }
     }
 }

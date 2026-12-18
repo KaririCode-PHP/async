@@ -49,6 +49,8 @@ use KaririCode\Contract\Async\Promise as PromisePort;
  * @extends PromisePort<TValue>
  *
  * @since 4.0.0
+ *
+ * @api
  */
 interface Promise extends PromisePort
 {

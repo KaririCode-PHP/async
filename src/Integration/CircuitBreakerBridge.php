@@ -6,7 +6,7 @@ namespace KaririCode\Async\Integration;
 
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Core\Deferred;
-use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\AsyncPrimitives\Exception\TimeoutException;
 use KaririCode\Contract\Resilience\CallNotPermittedException;
 use KaririCode\Contract\Resilience\ManualCircuitBreaker;
@@ -73,7 +73,6 @@ final class CircuitBreakerBridge
         $timeout = $timeoutSeconds ?? $this->defaultTimeoutSeconds;
         self::checkTimeout($timeout); // before a permit is taken, or the permit would be lost
 
-        /** @var Deferred<mixed> $deferred */
         $deferred = new Deferred($this->loop);
 
         try {
@@ -111,7 +110,7 @@ final class CircuitBreakerBridge
             }
 
             try {
-                /** @var mixed $result a value, or a promise of one */
+                /** @var mixed $result a value, or a promise of one; Psalm reports a mixed assignment that no @var declares (E-077). */
                 $result = $operation();
             } catch (\Throwable $error) {
                 $fail($error);
@@ -141,7 +140,7 @@ final class CircuitBreakerBridge
     private static function checkTimeout(float $seconds): void
     {
         if (!($seconds > 0.0 && is_finite($seconds))) {
-            throw InvalidConfigurationException::invalidValue('timeoutSeconds', 'must be a finite number of seconds above 0');
+            throw InvalidSettingException::notPositiveSeconds('timeoutSeconds');
         }
     }
 

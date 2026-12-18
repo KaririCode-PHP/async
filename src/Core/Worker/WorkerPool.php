@@ -7,7 +7,7 @@ namespace KaririCode\Async\Core\Worker;
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Enum\TaskPriority;
-use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\Async\Exception\WorkerMisuseException;
 use KaririCode\AsyncPrimitives\Contract\MetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
@@ -73,7 +73,7 @@ final class WorkerPool
         private readonly ?MetricsCollector $metrics = null,
     ) {
         if ($workerCount < 1) {
-            throw InvalidConfigurationException::invalidValue('workerCount', 'must be 1 or more');
+            throw InvalidSettingException::belowOne('workerCount');
         }
 
         $this->backlog = new \SplPriorityQueue(); // extracts the data, the default
@@ -106,7 +106,7 @@ final class WorkerPool
         }
 
         ++$this->totalSubmitted;
-        /** @var Deferred<TResult> $deferred */
+        /** @var Deferred<TResult> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
 
         $worker = $this->leastLoaded();
@@ -174,7 +174,7 @@ final class WorkerPool
                 break;
             }
 
-            /** @var WorkerTask<mixed> $workerTask */
+            /** @var WorkerTask<mixed> $workerTask PHPStan types SplPriorityQueue::extract() for every extract flag, not the one the queue keeps (E-077). */
             $workerTask = $this->backlog->extract();
             $this->dispatch(worker: $worker, task: $workerTask->execute(...), deferred: $workerTask->deferred);
         }
@@ -191,7 +191,7 @@ final class WorkerPool
         $this->stopped = true; // the workers are the pool's own: nothing else submits to them
 
         while (!$this->backlog->isEmpty()) {
-            /** @var WorkerTask<mixed> $task */
+            /** @var WorkerTask<mixed> $task PHPStan types SplPriorityQueue::extract() for every extract flag, not the one the queue keeps (E-077). */
             $task = $this->backlog->extract();
             $task->deferred->reject(WorkerMisuseException::stopped());
         }
@@ -205,7 +205,7 @@ final class WorkerPool
         $this->metrics?->recordLatency('async.worker.task', (float) ((int) hrtime(true) - $start) / 1e6);
     }
 
-    /** @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored */
+    /** @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored; Psalm 6 reads a virtual hooked property as one the constructor must set (E-077) */
     public int $backlogSize {
         get => $this->backlog->count();
     }

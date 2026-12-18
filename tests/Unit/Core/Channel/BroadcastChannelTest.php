@@ -6,14 +6,18 @@ namespace KaririCode\Async\Tests\Unit\Core\Channel;
 
 use KaririCode\Async\Core\Channel\BroadcastChannel;
 use KaririCode\Async\Core\Channel\BufferedChannel;
+use KaririCode\Async\Exception\ChannelClosedException;
 use KaririCode\Async\Exception\ChannelMisuseException;
+use KaririCode\Async\Exception\NullSentException;
 use KaririCode\EventLoop\Contract\EventLoop;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(BroadcastChannel::class)]
 #[CoversClass(BufferedChannel::class)]
-#[CoversClass(ChannelMisuseException::class)]
+#[CoversClass(ChannelClosedException::class)]
+#[CoversClass(NullSentException::class)]
 final class BroadcastChannelTest extends TestCase
 {
     private EventLoop $loop;
@@ -28,7 +32,8 @@ final class BroadcastChannelTest extends TestCase
         });
     }
 
-    public function testSubscribeCreatesChannel(): void
+    #[Test]
+    public function subscribeCreatesChannel(): void
     {
         $broadcast = new BroadcastChannel($this->loop);
 
@@ -39,7 +44,8 @@ final class BroadcastChannelTest extends TestCase
         $this->assertSame(2, $broadcast->subscriberCount);
     }
 
-    public function testSendDeliversToAllSubscribers(): void
+    #[Test]
+    public function sendDeliversToAllSubscribers(): void
     {
         $broadcast = new BroadcastChannel($this->loop);
 
@@ -58,7 +64,8 @@ final class BroadcastChannelTest extends TestCase
         $this->assertSame('hello', $value2);
     }
 
-    public function testUnsubscribeRemovesChannel(): void
+    #[Test]
+    public function unsubscribeRemovesChannel(): void
     {
         $broadcast = new BroadcastChannel($this->loop);
 
@@ -69,7 +76,8 @@ final class BroadcastChannelTest extends TestCase
         $this->assertSame(0, $broadcast->subscriberCount);
     }
 
-    public function testCloseClosesAllSubscribers(): void
+    #[Test]
+    public function closeClosesAllSubscribers(): void
     {
         $broadcast = new BroadcastChannel($this->loop);
 
@@ -84,7 +92,8 @@ final class BroadcastChannelTest extends TestCase
         $this->assertSame(0, $broadcast->subscriberCount);
     }
 
-    public function testSendOnClosedBroadcastThrows(): void
+    #[Test]
+    public function sendOnClosedBroadcastThrows(): void
     {
         $broadcast = new BroadcastChannel($this->loop);
         $broadcast->close();
@@ -93,7 +102,8 @@ final class BroadcastChannelTest extends TestCase
         $broadcast->send('nope');
     }
 
-    public function testSubscribeOnClosedBroadcastThrows(): void
+    #[Test]
+    public function subscribeOnClosedBroadcastThrows(): void
     {
         $broadcast = new BroadcastChannel($this->loop);
         $broadcast->close();
@@ -102,13 +112,15 @@ final class BroadcastChannelTest extends TestCase
         $broadcast->subscribe();
     }
 
-    public function testEachSubscriberGetsABufferOf64ByDefault(): void
+    #[Test]
+    public function eachSubscriberGetsABufferOf64ByDefault(): void
     {
         self::assertSame(64, (new BroadcastChannel($this->loop))->subscribe()->capacity);
         self::assertSame(3, (new BroadcastChannel($this->loop, subscriberBufferCapacity: 3))->subscribe()->capacity);
     }
 
-    public function testUnsubscribingClosesTheChannelAndLeavesOthersAlone(): void
+    #[Test]
+    public function unsubscribingClosesTheChannelAndLeavesOthersAlone(): void
     {
         $broadcast = new BroadcastChannel($this->loop);
         $leaving = $broadcast->subscribe();
@@ -125,7 +137,8 @@ final class BroadcastChannelTest extends TestCase
         self::assertSame(1, $broadcast->send('after'), 'only the remaining subscriber takes it');
     }
 
-    public function testNullIsRefusedEvenWithoutSubscribers(): void
+    #[Test]
+    public function nullIsRefusedEvenWithoutSubscribers(): void
     {
         $this->expectException(ChannelMisuseException::class);
         $this->expectExceptionCode(3022);
@@ -133,7 +146,8 @@ final class BroadcastChannelTest extends TestCase
         (new BroadcastChannel($this->loop))->send(null);
     }
 
-    public function testAClosedSubscriberDoesNotStopTheOnesAfterIt(): void
+    #[Test]
+    public function aClosedSubscriberDoesNotStopTheOnesAfterIt(): void
     {
         $broadcast = new BroadcastChannel($this->loop);
         $broadcast->subscribe()->close();

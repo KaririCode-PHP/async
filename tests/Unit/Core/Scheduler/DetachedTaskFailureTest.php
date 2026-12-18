@@ -9,13 +9,15 @@ use KaririCode\Async\Core\Scheduler\TaskScheduler;
 use KaririCode\Async\ValueObject\TaskDescriptor;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(TaskScheduler::class)]
 #[CoversClass(CronScheduler::class)]
 final class DetachedTaskFailureTest extends TestCase
 {
-    public function testDelayedTaskFailureReachesTheLoopErrorHandler(): void
+    #[Test]
+    public function delayedTaskFailureReachesTheLoopErrorHandler(): void
     {
         $loop = new LoopDriver();
         $errors = [];
@@ -29,7 +31,8 @@ final class DetachedTaskFailureTest extends TestCase
         self::assertSame(['late failure'], $errors);
     }
 
-    public function testRecurringTaskFailuresAreReportedAndTheTaskKeepsRunning(): void
+    #[Test]
+    public function recurringTaskFailuresAreReportedAndTheTaskKeepsRunning(): void
     {
         $loop = new LoopDriver();
         $scheduler = new TaskScheduler($loop);
@@ -50,7 +53,8 @@ final class DetachedTaskFailureTest extends TestCase
         self::assertSame(3, $failures);
     }
 
-    public function testOnErrorReceivesTheFailureAndItsTaskInsteadOfTheLoop(): void
+    #[Test]
+    public function onErrorReceivesTheFailureAndItsTaskInsteadOfTheLoop(): void
     {
         $loop = new LoopDriver();
         $loopErrors = 0;
@@ -69,7 +73,8 @@ final class DetachedTaskFailureTest extends TestCase
         self::assertSame(0, $loopErrors);
     }
 
-    public function testWithoutAnyHandlerTheFailureEscapesRun(): void
+    #[Test]
+    public function withoutAnyHandlerTheFailureEscapesRun(): void
     {
         $loop = new LoopDriver();
         (new TaskScheduler($loop))->delay(static fn() => throw new \RuntimeException('nobody listens'), 0.001);
@@ -79,7 +84,8 @@ final class DetachedTaskFailureTest extends TestCase
         $loop->run();
     }
 
-    public function testCronTaskFailureReachesTheLoopErrorHandler(): void
+    #[Test]
+    public function cronTaskFailureReachesTheLoopErrorHandler(): void
     {
         $loop = new LoopDriver();
         $cron = new CronScheduler($loop, pollIntervalSeconds: 0.001);
@@ -96,7 +102,8 @@ final class DetachedTaskFailureTest extends TestCase
         self::assertSame(['cron failure'], $errors);
     }
 
-    public function testCronOnErrorReceivesTheFailure(): void
+    #[Test]
+    public function cronOnErrorReceivesTheFailure(): void
     {
         $loop = new LoopDriver();
         $reported = [];

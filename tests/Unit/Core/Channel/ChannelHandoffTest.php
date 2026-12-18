@@ -9,10 +9,15 @@ use KaririCode\Async\Core\Channel\BroadcastChannel;
 use KaririCode\Async\Core\Channel\BufferedChannel;
 use KaririCode\Async\Core\Channel\ChannelIterator;
 use KaririCode\Async\Core\Channel\UnbufferedChannel;
+use KaririCode\Async\Exception\ChannelClosedException;
+use KaririCode\Async\Exception\ChannelFullException;
 use KaririCode\Async\Exception\ChannelMisuseException;
+use KaririCode\Async\Exception\NullSentException;
+use KaririCode\Async\Exception\OutsideFiberException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -24,7 +29,10 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(UnbufferedChannel::class)]
 #[CoversClass(BroadcastChannel::class)]
 #[CoversClass(ChannelIterator::class)]
-#[CoversClass(ChannelMisuseException::class)]
+#[CoversClass(ChannelClosedException::class)]
+#[CoversClass(ChannelFullException::class)]
+#[CoversClass(NullSentException::class)]
+#[CoversClass(OutsideFiberException::class)]
 final class ChannelHandoffTest extends TestCase
 {
     /** @return iterable<string, array{\Closure(LoopDriver): Channel<mixed>}> */
@@ -42,7 +50,8 @@ final class ChannelHandoffTest extends TestCase
 
     /** @param \Closure(LoopDriver): Channel<mixed> $make */
     #[DataProvider('channels')]
-    public function testAValueTakenBeforeCloseCountsAsDelivered(\Closure $make): void
+    #[Test]
+    public function aValueTakenBeforeCloseCountsAsDelivered(\Closure $make): void
     {
         $loop = new LoopDriver();
         $channel = $make($loop);
@@ -70,7 +79,8 @@ final class ChannelHandoffTest extends TestCase
 
     /** @param \Closure(LoopDriver): Channel<mixed> $make */
     #[DataProvider('channels')]
-    public function testASenderStillWaitingWhenTheChannelClosesIsTold(\Closure $make): void
+    #[Test]
+    public function aSenderStillWaitingWhenTheChannelClosesIsTold(\Closure $make): void
     {
         $loop = new LoopDriver();
         $channel = $make($loop);
@@ -92,7 +102,8 @@ final class ChannelHandoffTest extends TestCase
 
     /** @param \Closure(LoopDriver): Channel<mixed> $make */
     #[DataProvider('channels')]
-    public function testWaitingReceiversGetTheValueOrNullAtClose(\Closure $make): void
+    #[Test]
+    public function waitingReceiversGetTheValueOrNullAtClose(\Closure $make): void
     {
         $loop = new LoopDriver();
         $channel = $make($loop);
@@ -113,7 +124,8 @@ final class ChannelHandoffTest extends TestCase
 
     /** @param \Closure(LoopDriver): Channel<mixed> $make */
     #[DataProvider('channels')]
-    public function testNullCannotBeSent(\Closure $make): void
+    #[Test]
+    public function nullCannotBeSent(\Closure $make): void
     {
         $channel = $make(new LoopDriver());
 
@@ -127,7 +139,8 @@ final class ChannelHandoffTest extends TestCase
         }
     }
 
-    public function testAFullBufferOutsideAFiberIsReportedNotWaitedFor(): void
+    #[Test]
+    public function aFullBufferOutsideAFiberIsReportedNotWaitedFor(): void
     {
         $channel = new BufferedChannel(new LoopDriver(), 1);
         $channel->send('fits');
@@ -137,7 +150,8 @@ final class ChannelHandoffTest extends TestCase
         $channel->send('does not');
     }
 
-    public function testReceivingOutsideAFiberIsReportedWhenItWouldWait(): void
+    #[Test]
+    public function receivingOutsideAFiberIsReportedWhenItWouldWait(): void
     {
         foreach ([new BufferedChannel(new LoopDriver(), 1), new UnbufferedChannel(new LoopDriver())] as $channel) {
             try {
@@ -152,7 +166,8 @@ final class ChannelHandoffTest extends TestCase
         }
     }
 
-    public function testASenderWaitsForRoomAndTheBufferKeepsOrder(): void
+    #[Test]
+    public function aSenderWaitsForRoomAndTheBufferKeepsOrder(): void
     {
         $loop = new LoopDriver();
         $channel = new BufferedChannel($loop, 2);
@@ -176,7 +191,8 @@ final class ChannelHandoffTest extends TestCase
         self::assertTrue($channel->isEmpty());
     }
 
-    public function testValuesBufferedBeforeCloseCanStillBeReceived(): void
+    #[Test]
+    public function valuesBufferedBeforeCloseCanStillBeReceived(): void
     {
         $channel = new BufferedChannel(new LoopDriver(), 3);
         $channel->send('a');
@@ -187,7 +203,8 @@ final class ChannelHandoffTest extends TestCase
         self::assertSame(['a', 'b', null], [$channel->receive(), $channel->receive(), $channel->receive()]);
     }
 
-    public function testTryOperationsOfAnUnbufferedChannelNeedAPartner(): void
+    #[Test]
+    public function tryOperationsOfAnUnbufferedChannelNeedAPartner(): void
     {
         $loop = new LoopDriver();
         $channel = new UnbufferedChannel($loop);
@@ -204,7 +221,8 @@ final class ChannelHandoffTest extends TestCase
         $loop->run();
     }
 
-    public function testABroadcastRefusesNullBeforeAnySubscriberGetsIt(): void
+    #[Test]
+    public function aBroadcastRefusesNullBeforeAnySubscriberGetsIt(): void
     {
         $broadcast = new BroadcastChannel(new LoopDriver());
         $subscriber = $broadcast->subscribe();
@@ -219,7 +237,8 @@ final class ChannelHandoffTest extends TestCase
         self::assertTrue($subscriber->isEmpty());
     }
 
-    public function testABroadcastDropsForAFullSubscriberAndSkipsAClosedOne(): void
+    #[Test]
+    public function aBroadcastDropsForAFullSubscriberAndSkipsAClosedOne(): void
     {
         $broadcast = new BroadcastChannel(new LoopDriver(), subscriberBufferCapacity: 1);
         $slow = $broadcast->subscribe();
@@ -238,7 +257,8 @@ final class ChannelHandoffTest extends TestCase
         (new \Fiber($body))->start();
     }
 
-    public function testSendingOnAClosedChannelIsReported(): void
+    #[Test]
+    public function sendingOnAClosedChannelIsReported(): void
     {
         foreach ([new BufferedChannel(new LoopDriver(), 1), new UnbufferedChannel(new LoopDriver())] as $channel) {
             self::assertFalse($channel->isClosed());
@@ -255,7 +275,8 @@ final class ChannelHandoffTest extends TestCase
         }
     }
 
-    public function testTheIteratorKeysValuesFromZero(): void
+    #[Test]
+    public function theIteratorKeysValuesFromZero(): void
     {
         $channel = new BufferedChannel(new LoopDriver(), 3);
         foreach (['a', 'b', 'c'] as $value) {

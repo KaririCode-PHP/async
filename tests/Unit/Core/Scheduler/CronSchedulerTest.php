@@ -7,18 +7,23 @@ namespace KaririCode\Async\Tests\Unit\Core\Scheduler;
 use KaririCode\Async\Core\Scheduler\CronExpression;
 use KaririCode\Async\Core\Scheduler\CronScheduler;
 use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidCronExpressionException;
+use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\Async\Tests\Fixture\ManualClock;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CronScheduler::class)]
 #[CoversClass(CronExpression::class)]
-#[CoversClass(InvalidConfigurationException::class)]
+#[CoversClass(InvalidSettingException::class)]
+#[CoversClass(InvalidCronExpressionException::class)]
 final class CronSchedulerTest extends TestCase
 {
-    public function testRegisteringReturnsADescriptorAndAnInvalidExpressionIsRefused(): void
+    #[Test]
+    public function registeringReturnsADescriptorAndAnInvalidExpressionIsRefused(): void
     {
         $cron = new CronScheduler(new LoopDriver());
 
@@ -30,7 +35,8 @@ final class CronSchedulerTest extends TestCase
         $cron->register('61 * * * *', static fn(): null => null);
     }
 
-    public function testATaskRunsOnceInAMatchingMinuteAndNotInOthers(): void
+    #[Test]
+    public function aTaskRunsOnceInAMatchingMinuteAndNotInOthers(): void
     {
         $clock = new ManualClock('2026-11-27 12:29:58+00:00');
         $loop = new LoopDriver();
@@ -50,7 +56,8 @@ final class CronSchedulerTest extends TestCase
         self::assertSame(['12:30:00'], $runs);
     }
 
-    public function testTheSameMinuteOnTheNextDayRunsAgain(): void
+    #[Test]
+    public function theSameMinuteOnTheNextDayRunsAgain(): void
     {
         $clock = new ManualClock('2026-11-27 12:30:00+00:00');
         $loop = new LoopDriver();
@@ -68,7 +75,8 @@ final class CronSchedulerTest extends TestCase
         self::assertSame(2, $runs, 'deduplicated by minute since the epoch, not by minute of the day');
     }
 
-    public function testExpressionsAreReadInUtc(): void
+    #[Test]
+    public function expressionsAreReadInUtc(): void
     {
         $clock = new ManualClock('2026-11-27 09:30:00-03:00'); // 12:30 UTC
         $loop = new LoopDriver();
@@ -88,7 +96,8 @@ final class CronSchedulerTest extends TestCase
         self::assertSame(['utc'], $runs);
     }
 
-    public function testAnUnregisteredTaskNoLongerRuns(): void
+    #[Test]
+    public function anUnregisteredTaskNoLongerRuns(): void
     {
         $clock = new ManualClock('2026-11-27 12:30:00+00:00');
         $loop = new LoopDriver();
@@ -110,7 +119,8 @@ final class CronSchedulerTest extends TestCase
         self::assertSame(['kept'], $runs);
     }
 
-    public function testStartTwiceRegistersOneTimerAndStopEndsIt(): void
+    #[Test]
+    public function startTwiceRegistersOneTimerAndStopEndsIt(): void
     {
         $loop = new LoopDriver();
         $cron = new CronScheduler($loop);
@@ -134,7 +144,8 @@ final class CronSchedulerTest extends TestCase
     }
 
     #[DataProvider('invalidPollIntervals')]
-    public function testThePollIntervalIsAboveZeroAndAtMostAMinute(float $seconds): void
+    #[Test]
+    public function thePollIntervalIsAboveZeroAndAtMostAMinute(float $seconds): void
     {
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionCode(3002);
@@ -142,7 +153,8 @@ final class CronSchedulerTest extends TestCase
         new CronScheduler(new LoopDriver(), pollIntervalSeconds: $seconds);
     }
 
-    public function testAPollIntervalOfExactlyAMinuteIsAccepted(): void
+    #[Test]
+    public function aPollIntervalOfExactlyAMinuteIsAccepted(): void
     {
         $loop = new LoopDriver();
         $cron = new CronScheduler($loop, pollIntervalSeconds: 60.0);
@@ -153,7 +165,8 @@ final class CronSchedulerTest extends TestCase
         $this->expectNotToPerformAssertions();
     }
 
-    public function testConsecutiveMinutesEachRun(): void
+    #[Test]
+    public function consecutiveMinutesEachRun(): void
     {
         // 2026-11-28 00:43 UTC is 1_795_826_580 s, a multiple of 61: one 61-second bucket would hold both minutes
         $clock = new ManualClock('2026-11-28 00:43:00+00:00');

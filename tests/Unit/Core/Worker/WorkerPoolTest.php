@@ -14,6 +14,7 @@ use KaririCode\AsyncPrimitives\Core\Monitor\InMemoryMetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(WorkerPool::class)]
@@ -33,7 +34,8 @@ final class WorkerPoolTest extends TestCase
         });
     }
 
-    public function testSubmitExecutesTask(): void
+    #[Test]
+    public function submitExecutesTask(): void
     {
         $pool = new WorkerPool($this->loop, workerCount: 2);
 
@@ -43,7 +45,8 @@ final class WorkerPoolTest extends TestCase
         $this->assertSame(42, $promise->wait());
     }
 
-    public function testSubmitPropagatesTaskException(): void
+    #[Test]
+    public function submitPropagatesTaskException(): void
     {
         $pool = new WorkerPool($this->loop, workerCount: 2);
 
@@ -52,7 +55,8 @@ final class WorkerPoolTest extends TestCase
         $this->assertSame(PromiseState::Rejected, $promise->state);
     }
 
-    public function testMultipleSubmissions(): void
+    #[Test]
+    public function multipleSubmissions(): void
     {
         $pool = new WorkerPool($this->loop, workerCount: 2);
 
@@ -65,7 +69,8 @@ final class WorkerPoolTest extends TestCase
         $this->assertSame([0, 10, 20, 30, 40], $results);
     }
 
-    public function testShutdownRejectsNewSubmissions(): void
+    #[Test]
+    public function shutdownRejectsNewSubmissions(): void
     {
         $pool = new WorkerPool($this->loop, workerCount: 2);
         $pool->shutdown();
@@ -74,7 +79,8 @@ final class WorkerPoolTest extends TestCase
         $pool->submit(fn() => 'too late');
     }
 
-    public function testMetricsTracking(): void
+    #[Test]
+    public function metricsTracking(): void
     {
         $pool = new WorkerPool($this->loop, workerCount: 2);
 
@@ -87,13 +93,15 @@ final class WorkerPoolTest extends TestCase
         $this->assertSame(0, $pool->backlogSize);
     }
 
-    public function testGetWorkerCount(): void
+    #[Test]
+    public function getWorkerCount(): void
     {
         $pool = new WorkerPool($this->loop, workerCount: 8);
         $this->assertSame(8, $pool->workerCount);
     }
 
-    public function testTheBacklogRunsByPriorityThenInSubmissionOrder(): void
+    #[Test]
+    public function theBacklogRunsByPriorityThenInSubmissionOrder(): void
     {
         $loop = new LoopDriver();
         $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1);
@@ -117,7 +125,8 @@ final class WorkerPoolTest extends TestCase
         self::assertSame(7, $pool->totalCompleted);
     }
 
-    public function testShutdownRejectsTheBacklog(): void
+    #[Test]
+    public function shutdownRejectsTheBacklog(): void
     {
         $loop = new LoopDriver();
         $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1);
@@ -132,7 +141,8 @@ final class WorkerPoolTest extends TestCase
         $queued->wait();
     }
 
-    public function testTaskLatencyIsReportedToTheMetricsCollector(): void
+    #[Test]
+    public function taskLatencyIsReportedToTheMetricsCollector(): void
     {
         $loop = new LoopDriver();
         $metrics = new InMemoryMetricsCollector();
@@ -146,7 +156,8 @@ final class WorkerPoolTest extends TestCase
         self::assertSame([1, 1, 2], [$pool->totalCompleted, $pool->totalFailed, $pool->totalSubmitted]);
     }
 
-    public function testCountsBelowOneAreRefused(): void
+    #[Test]
+    public function countsBelowOneAreRefused(): void
     {
         foreach ([['workerCount' => 0], ['maxFibersPerWorker' => 0]] as $arguments) {
             try {
@@ -158,7 +169,8 @@ final class WorkerPoolTest extends TestCase
         }
     }
 
-    public function testATaskGoesToTheLeastLoadedWorker(): void
+    #[Test]
+    public function aTaskGoesToTheLeastLoadedWorker(): void
     {
         $loop = new LoopDriver();
         $pool = new WorkerPool($loop, workerCount: 2, maxFibersPerWorker: 1);
@@ -174,7 +186,8 @@ final class WorkerPoolTest extends TestCase
         self::assertSame([3, 0], [$pool->totalCompleted, $pool->backlogSize]);
     }
 
-    public function testDefaultsAreFourWorkersOfSixteenFibers(): void
+    #[Test]
+    public function defaultsAreFourWorkersOfSixteenFibers(): void
     {
         $loop = new LoopDriver();
         self::assertSame(4, (new WorkerPool($loop))->workerCount);
@@ -191,7 +204,8 @@ final class WorkerPoolTest extends TestCase
         self::assertSame(17, $pool->totalCompleted);
     }
 
-    public function testASubmissionRefusedAfterShutdownIsNotCounted(): void
+    #[Test]
+    public function aSubmissionRefusedAfterShutdownIsNotCounted(): void
     {
         $pool = new WorkerPool(new LoopDriver());
         $pool->shutdown();
@@ -206,7 +220,8 @@ final class WorkerPoolTest extends TestCase
         self::assertSame(0, $pool->totalSubmitted);
     }
 
-    public function testAFailedTaskAlsoLetsTheBacklogIn(): void
+    #[Test]
+    public function aFailedTaskAlsoLetsTheBacklogIn(): void
     {
         $loop = new LoopDriver();
         $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1);
@@ -220,7 +235,8 @@ final class WorkerPoolTest extends TestCase
         self::assertSame([1, 1], [$pool->totalCompleted, $pool->totalFailed]);
     }
 
-    public function testTheLatencyIsTheTaskDurationInMilliseconds(): void
+    #[Test]
+    public function theLatencyIsTheTaskDurationInMilliseconds(): void
     {
         $loop = new LoopDriver();
         $metrics = new InMemoryMetricsCollector();

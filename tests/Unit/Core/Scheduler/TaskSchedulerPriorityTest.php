@@ -8,12 +8,14 @@ use KaririCode\Async\Core\Scheduler\TaskScheduler;
 use KaririCode\Async\Enum\TaskPriority;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(TaskScheduler::class)]
 final class TaskSchedulerPriorityTest extends TestCase
 {
-    public function testTasksQueuedInOneTickRunByPriority(): void
+    #[Test]
+    public function tasksQueuedInOneTickRunByPriority(): void
     {
         $loop = new LoopDriver();
         $scheduler = new TaskScheduler($loop);
@@ -30,7 +32,8 @@ final class TaskSchedulerPriorityTest extends TestCase
         self::assertSame(0, $scheduler->pendingCount);
     }
 
-    public function testSamePriorityKeepsSubmissionOrder(): void
+    #[Test]
+    public function samePriorityKeepsSubmissionOrder(): void
     {
         $loop = new LoopDriver();
         $scheduler = new TaskScheduler($loop);
@@ -46,7 +49,8 @@ final class TaskSchedulerPriorityTest extends TestCase
         self::assertSame(['a', 'b', 'c'], $order);
     }
 
-    public function testTasksScheduledWhileABatchRunsWaitForTheNextTick(): void
+    #[Test]
+    public function tasksScheduledWhileABatchRunsWaitForTheNextTick(): void
     {
         $loop = new LoopDriver();
         $scheduler = new TaskScheduler($loop);
@@ -66,7 +70,8 @@ final class TaskSchedulerPriorityTest extends TestCase
         self::assertSame(['first', 'second', 'critical, but scheduled later'], $order);
     }
 
-    public function testThePromiseSettlesWithTheTaskOutcome(): void
+    #[Test]
+    public function thePromiseSettlesWithTheTaskOutcome(): void
     {
         $loop = new LoopDriver();
         $scheduler = new TaskScheduler($loop);

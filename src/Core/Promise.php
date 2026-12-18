@@ -7,6 +7,8 @@ namespace KaririCode\Async\Core;
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Enum\PromiseState;
 use KaririCode\Async\Exception\PromiseMisuseException;
+use KaririCode\Async\Exception\ResolvedWithItselfException;
+use KaririCode\Async\Exception\WaitWithoutLoopException;
 use KaririCode\Contract\Async\Promise as PromisePort;
 use KaririCode\EventLoop\Contract\EventLoop;
 
@@ -113,7 +115,7 @@ final class Promise implements PromiseContract
         }
 
         if ($value === $this) {
-            $this->reject(PromiseMisuseException::resolvedWithItself()); // §2.3.1
+            $this->reject(ResolvedWithItselfException::sameObject()); // §2.3.1
         } elseif ($value instanceof PromiseContract) {
             $value->then($this->resolve(...), $this->reject(...)); // §2.3.2: adopt its state
         } elseif (\is_object($value) && method_exists($value, 'then')) {
@@ -155,7 +157,7 @@ final class Promise implements PromiseContract
      */
     private function fulfill(mixed $value): void
     {
-        /** @var TValue $value the caller of resolve() vouches for its type */
+        /** @var TValue $value PHP erases templates, so nothing at run time can check the value against TValue; the caller of resolve() vouches for it (E-077). */
         $this->state = PromiseState::Fulfilled;
         $this->value = $value;
         $this->drainHandlers();
@@ -185,7 +187,7 @@ final class Promise implements PromiseContract
     #[\Override]
     public function then(?callable $onFulfilled = null, ?callable $onRejected = null): PromiseContract
     {
-        /** @var self<TNext> $child */
+        /** @var self<TNext> $child PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $child = new self(loop: $this->loop);
 
         $this->handlers->enqueue([
@@ -234,7 +236,7 @@ final class Promise implements PromiseContract
         }
 
         if ($this->state === PromiseState::Fulfilled) {
-            /** @var TValue $value */
+            /** @var TValue $value the analysers do not tie the value to the state: a fulfilled promise holds a TValue (E-077). */
             $value = $this->value;
 
             return $value;
@@ -250,12 +252,12 @@ final class Promise implements PromiseContract
                 static fn(\Throwable $reason) => $suspension->throw($reason),
             );
 
-            /** @var TValue the value the promise fulfilled with, handed over by resume() */
+            /** @var TValue the analysers cannot follow a value through a suspension: resume() hands over the value the promise fulfilled with (E-077). */
             return $suspension->suspend();
         }
 
         // Without a loop nothing could settle a pending promise while we wait
-        throw PromiseMisuseException::waitWithoutLoop();
+        throw WaitWithoutLoopException::pending();
     }
 
     // ── State inspection ─────────────────────────────────────────────────
@@ -322,7 +324,7 @@ final class Promise implements PromiseContract
      */
     public static function resolved(mixed $value, ?EventLoop $loop = null): self
     {
-        /** @var self<T> $promise */
+        /** @var self<T> $promise PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $promise = new self(loop: $loop);
         $promise->resolve($value);
 
@@ -334,7 +336,7 @@ final class Promise implements PromiseContract
      */
     public static function rejected(\Throwable $reason, ?EventLoop $loop = null): self
     {
-        /** @var self<never> $promise */
+        /** @var self<never> $promise PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $promise = new self(loop: $loop);
         $promise->reject($reason);
 
@@ -349,7 +351,7 @@ final class Promise implements PromiseContract
      */
     public static function delay(float $seconds, EventLoop $loop): PromiseContract
     {
-        /** @var Deferred<null> $deferred */
+        /** @var Deferred<null> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($loop);
         $loop->delay($seconds, static fn() => $deferred->resolve(null));
 
@@ -368,7 +370,7 @@ final class Promise implements PromiseContract
      */
     public static function defer(callable $callable, EventLoop $loop): PromiseContract
     {
-        /** @var Deferred<TResult> $deferred */
+        /** @var Deferred<TResult> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($loop);
         $loop->defer(static function () use ($callable, $deferred): void {
             try {

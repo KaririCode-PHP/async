@@ -7,10 +7,13 @@ namespace KaririCode\Async\Tests\Unit\Property;
 use Eris\Generators;
 use Eris\TestTrait;
 use KaririCode\Async\Core\Channel\BufferedChannel;
+use KaririCode\Async\Exception\InvalidCapacityException;
 use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -22,12 +25,14 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(BufferedChannel::class)]
 #[CoversClass(AsyncConfiguration::class)]
-#[CoversClass(InvalidConfigurationException::class)]
+#[CoversClass(InvalidSettingException::class)]
+#[CoversClass(InvalidCapacityException::class)]
 final class ChannelAndConfigurationPropertiesTest extends TestCase
 {
     use TestTrait;
 
-    public function testABufferedChannelIsFirstInFirstOutUpToItsCapacity(): void
+    #[Test]
+    public function aBufferedChannelIsFirstInFirstOutUpToItsCapacity(): void
     {
         $this->forAll(Generators::choose(1, 32), Generators::seq(Generators::choose(0, 1_000)))
             ->then(function (int $capacity, array $values): void {
@@ -49,7 +54,8 @@ final class ChannelAndConfigurationPropertiesTest extends TestCase
             });
     }
 
-    public function testAnAsyncConfigurationExistsOnlyWithLegalValues(): void
+    #[Test]
+    public function anAsyncConfigurationExistsOnlyWithLegalValues(): void
     {
         $this->forAll(Generators::choose(-2, 10), Generators::choose(-3, 64))
             ->then(function (int $workers, int $buffer): void {

@@ -8,7 +8,7 @@ use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Contract\Worker as WorkerContract;
 use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Enum\WorkerStatus;
-use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\Async\Exception\WorkerCapacityException;
 use KaririCode\Async\Exception\WorkerMisuseException;
 use KaririCode\EventLoop\Contract\EventLoop;
@@ -60,7 +60,7 @@ final class FiberWorker implements WorkerContract
         private readonly int $maxConcurrentFibers = 16,
     ) {
         if ($maxConcurrentFibers < 1) {
-            throw InvalidConfigurationException::invalidValue('maxConcurrentFibers', 'must be 1 or more');
+            throw InvalidSettingException::belowOne('maxConcurrentFibers');
         }
     }
 
@@ -82,7 +82,7 @@ final class FiberWorker implements WorkerContract
             throw WorkerCapacityException::atCapacity($this->maxConcurrentFibers);
         }
 
-        /** @var Deferred<TResult> $deferred */
+        /** @var Deferred<TResult> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
         ++$this->activeFibers;
         $this->status = WorkerStatus::Running;

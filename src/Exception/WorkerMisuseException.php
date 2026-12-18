@@ -6,35 +6,47 @@ namespace KaririCode\Async\Exception;
 
 use KaririCode\Exception\ConfigurationException;
 
+// ── Exception: WorkerMisuseException ─────────────────────────────────
+// A task given to a stopped worker (code 3032).
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * A task was submitted to a worker or pool after stop() or shutdown(), or
- * was still waiting in a pool's backlog when the pool shut down.
+ * A task submitted to a worker or a pool after stop(), or one still queued
+ * when it stopped.
  *
- * ARFA 1.3: P5. Spec V4.3.3: final, a kariricode/contract Configuration
- * failure, built by a named constructor.
+ * One final class per failure (KaririCode Specification 4.8.1 §8.4,
+ * ADR-011): a kariricode/contract Configuration failure, code AS_3032
+ * (AsCode::WorkerStopped). Its private constructor fixes the code; each
+ * named constructor states one rule.
  *
- * Preconditions: none.
+ * Preconditions: built only by its named constructors; a message states
+ * the rule and never repeats a value a client supplied (E-047).
  *
- * Thread-safety: an exception belongs to the call that threw it.
+ * Thread-safety: an exception, created per failure.
  *
  * Side effects: none.
  *
  * Example:
  *
- *     $pool->shutdown();
- *     $pool->submit($task);   // WorkerMisuseException 3032
+ *     $pool->stop();
+ *     $pool->submit($task);   // WorkerMisuseException AS_3032
  *
- * References: KaririCode Spec V4.3.3 §8.4; ADR-004 (Fiber-Based Worker
- * Pool); ADR-005.
+ * References: ADR-004; KaririCode Specification 4.8.1 §8.4; ADR-005,
+ * ADR-011.
  *
- * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
+ * @see https://github.com/KaririCode-PHP/exception
  *
  * @api
  */
-final class WorkerMisuseException extends ConfigurationException
+final class WorkerMisuseException extends ConfigurationException implements AsyncException
 {
+    private function __construct(string $message)
+    {
+        parent::__construct(errorCode: AsCode::WorkerStopped, message: $message);
+    }
+
     public static function stopped(): self
     {
-        return new self(AsCode::WorkerStopped, 'The worker was stopped and accepts no task.');
+        return new self('The worker was stopped and accepts no task.');
     }
 }

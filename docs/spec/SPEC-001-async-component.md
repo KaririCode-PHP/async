@@ -1,10 +1,10 @@
 # SPEC-001 — Async Component
 
-**Version:** 4.3.0
-**Date:** 2026-12-13
+**Version:** 6.0.0
+**Date:** 2026-12-18 (4.3.0: 2026-12-13)
 **Status:** Normative
 **Implements:** ARFA 1.3 P2 (Composition), P3 (Adaptive Routing), P4
-(Protocol Agnosticism), P5 (Observability); ADR-001 to ADR-010
+(Protocol Agnosticism), P5 (Observability); ADR-001 to ADR-011
 
 This specification replaces SPEC-001 to SPEC-003 of the 4.1 line. The key
 words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
@@ -59,9 +59,13 @@ package holds no process-wide loop and no static state.
 | `Enum` | `TaskPriority` | `Critical` (0) to `Idle` (4) |
 | `Enum` | `WorkerStatus` | `Idle`, `Running`, `Stopped` |
 | `Exception` | `AsCode` | The codes of block 3000–3049, prefix AS (§11) |
-| `Exception` | `InvalidConfigurationException` | Configuration: a value out of range (3002, 3024, 3040) |
-| `Exception` | `PromiseMisuseException` | Configuration: 3012, 3015, 3016 |
-| `Exception` | `ChannelMisuseException` | Configuration: 3020 to 3023 |
+| `Exception` | `AsyncException` | The marker every exception of the package implements, with `$errorCode` (§11) |
+| `Exception` | `InvalidConfigurationException` | Interface of 3002, 3024, 3040: the package configured wrong |
+| `Exception` | `PromiseMisuseException` | Interface of 3012, 3015, 3016 |
+| `Exception` | `ChannelMisuseException` | Interface of 3020 to 3023 |
+| `Exception` | `InvalidSettingException`, `InvalidCapacityException`, `InvalidCronExpressionException` | Configuration: a setting out of range (3002), a buffer below 1 (3024), a cron expression that breaks its rules (3040) |
+| `Exception` | `ResolvedWithItselfException`, `WaitWithoutLoopException`, `NothingToAwaitException` | Configuration: 3012, 3015, 3016 |
+| `Exception` | `ChannelClosedException`, `ChannelFullException`, `NullSentException`, `OutsideFiberException` | Configuration: 3020 to 3023 |
 | `Exception` | `WorkerMisuseException` | Configuration: a stopped worker or pool (3032) |
 | `Exception` | `WorkerCapacityException` | Runtime: a worker at its fiber limit (3030) |
 | `Exception` | `AggregateException` | Runtime: every promise of `any()` rejected (3014) |
@@ -79,7 +83,7 @@ ignored. `$state` reads the state.
 `resolve($value)` on a pending promise:
 
 1. `$value` is the promise itself: it rejects with
-   `PromiseMisuseException` (3012).
+   `ResolvedWithItselfException` (3012).
 2. `$value` is a `Contract\Promise`: the promise adopts its state when it
    settles.
 3. `$value` is an object with a `then()` method: `then()` is called once
@@ -118,7 +122,7 @@ a rejected one. On a pending promise:
 | In `{main}`, outside the loop | the loop runs until the promise settles |
 | In a loop callback, outside a fiber | kariricode/eventloop throws `LoopMisuseException` (2002) |
 | In `{main}`, and the loop runs out of work first | `LoopMisuseException` (2003): nothing could settle the promise |
-| Without a loop | `PromiseMisuseException` (3015), at once |
+| Without a loop | `WaitWithoutLoopException` (3015), at once |
 
 ### 3.5 Factories
 
@@ -146,7 +150,7 @@ for it gets only the promise.
 |---|---|---|---|
 | `all()` | with every value, when all fulfil | with the first rejection | `[]` |
 | `race()` | like the first promise to settle | like the first promise to settle | never settles |
-| `any()` | with the first fulfilment | with `AggregateException` (3014) when all reject | `PromiseMisuseException` (3016) |
+| `any()` | with the first fulfilment | with `AggregateException` (3014) when all reject | `NothingToAwaitException` (3016) |
 | `allSettled()` | with `['status' => 'fulfilled', 'value' => …]` or `['status' => 'rejected', 'reason' => …]` for each | never | `[]` |
 
 Results MUST keep the input's keys and order, whatever order the promises
@@ -193,7 +197,7 @@ first failure.
 Rules:
 
 - Null is the close signal, so `send(null)` and `trySend(null)` MUST throw
-  `ChannelMisuseException` (3022).
+  `NullSentException` (3022).
 - An operation that would wait outside a fiber throws 3023 — except a full
   buffer, which throws 3021 and names `trySend()`.
 - `send()` on a closed channel throws 3020, and so does a `send()` still
@@ -371,28 +375,33 @@ resolves to the wrong type throws 3002 when a service is first resolved.
 `AsyncConfiguration` takes `maxWorkers` (4) and `broadcastBufferCapacity`
 (64), each 1 or more (3002).
 
-## 11. Exceptions (ADR-005)
+## 11. Exceptions (ADR-005, ADR-011)
 
-Every exception is final, implements one kariricode/contract family through
-a kariricode/exception base, and is built by a named constructor. Messages
-are fixed text prefixed `[AS_<code>]`; values from the caller go through
-`quote()`.
+Each code has its own final class, which implements `AsyncException` and
+one kariricode/contract family through a kariricode/exception base, has a
+private constructor that fixes the code, and is built only by named
+constructors, one per rule, that take no text from their callers. Messages
+are fixed text prefixed `[AS_<code>]`; an identifier goes through
+`quote()`, and a rejected value stays out of the message as typed data
+(E-047). The interfaces `InvalidConfigurationException`,
+`PromiseMisuseException` and `ChannelMisuseException` take the failures of
+their codes.
 
-| Code | Case | Exception | Family |
-|---|---|---|---|
-| 3002 | `InvalidConfiguration` | `InvalidConfigurationException::invalidValue()` | Configuration |
-| 3012 | `ResolvedWithItself` | `PromiseMisuseException::resolvedWithItself()` | Configuration |
-| 3014 | `AllRejected` | `AggregateException::allRejected()` | Runtime |
-| 3015 | `WaitWithoutLoop` | `PromiseMisuseException::waitWithoutLoop()` | Configuration |
-| 3016 | `NothingToAwait` | `PromiseMisuseException::nothingToAwait()` | Configuration |
-| 3020 | `ChannelClosed` | `ChannelMisuseException::closed()` | Configuration |
-| 3021 | `ChannelFull` | `ChannelMisuseException::full()` | Configuration |
-| 3022 | `NullSent` | `ChannelMisuseException::nullSent()` | Configuration |
-| 3023 | `OutsideFiber` | `ChannelMisuseException::outsideFiber()` | Configuration |
-| 3024 | `InvalidCapacity` | `InvalidConfigurationException::invalidCapacity()` | Configuration |
-| 3030 | `WorkerAtCapacity` | `WorkerCapacityException::atCapacity()` | Runtime |
-| 3032 | `WorkerStopped` | `WorkerMisuseException::stopped()` | Configuration |
-| 3040 | `InvalidCronExpression` | `InvalidConfigurationException::invalidCronExpression()` | Configuration |
+| Code | Case | Named constructors | Interface | Family |
+|---|---|---|---|---|
+| 3002 | `InvalidConfiguration` | `InvalidSettingException::belowOne()`, `InvalidSettingException::notPositiveSeconds()`, `InvalidSettingException::pollInterval()`, `InvalidSettingException::taskSchedulerBinding()`, `InvalidSettingException::eventLoopBinding()` | `InvalidConfigurationException` | Configuration |
+| 3012 | `ResolvedWithItself` | `ResolvedWithItselfException::sameObject()` | `PromiseMisuseException` | Configuration |
+| 3014 | `AllRejected` | `AggregateException::allRejected()` | — | Runtime |
+| 3015 | `WaitWithoutLoop` | `WaitWithoutLoopException::pending()` | `PromiseMisuseException` | Configuration |
+| 3016 | `NothingToAwait` | `NothingToAwaitException::forAny()` | `PromiseMisuseException` | Configuration |
+| 3020 | `ChannelClosed` | `ChannelClosedException::onSend()`, `ChannelClosedException::whileSending()`, `ChannelClosedException::onSubscribe()` | `ChannelMisuseException` | Configuration |
+| 3021 | `ChannelFull` | `ChannelFullException::withoutFiber()` | `ChannelMisuseException` | Configuration |
+| 3022 | `NullSent` | `NullSentException::reservedForClose()` | `ChannelMisuseException` | Configuration |
+| 3023 | `OutsideFiber` | `OutsideFiberException::wouldWait()` | `ChannelMisuseException` | Configuration |
+| 3024 | `InvalidCapacity` | `InvalidCapacityException::belowOne()` | `InvalidConfigurationException` | Configuration |
+| 3030 | `WorkerAtCapacity` | `WorkerCapacityException::atCapacity()` | — | Runtime |
+| 3032 | `WorkerStopped` | `WorkerMisuseException::stopped()` | — | Configuration |
+| 3040 | `InvalidCronExpression` | `InvalidCronExpressionException::fieldCount()`, `InvalidCronExpressionException::fieldSyntax()`, `InvalidCronExpressionException::fieldRange()` | `InvalidConfigurationException` | Configuration |
 
 The block is 3000–3049: 3000–3009 configuration, 3010–3019 promises,
 3020–3029 channels, 3030–3039 workers, 3040–3049 scheduling. From 4.2.0

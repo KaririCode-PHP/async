@@ -6,6 +6,7 @@ namespace KaririCode\Async\Core;
 
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Exception\AggregateException;
+use KaririCode\Async\Exception\NothingToAwaitException;
 use KaririCode\Async\Exception\PromiseMisuseException;
 use KaririCode\EventLoop\Contract\EventLoop;
 
@@ -64,18 +65,15 @@ final class PromiseAggregator
     {
         $items = $this->listed($promises);
 
-        if ($items === []) {
-            /** @var array<int|string, TItem> $none */
-            $none = [];
-
-            return Promise::resolved($none, $this->loop);
-        }
-
-        /** @var Deferred<array<int|string, TItem>> $deferred */
+        /** @var Deferred<array<int|string, TItem>> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
-        /** @var array<int|string, TItem> $results */
+
         $results = [];
         $remaining = count($items);
+
+        if ($remaining === 0) {
+            $deferred->resolve([]);
+        }
 
         foreach ($items as $index => $promise) {
             $promise->then(
@@ -108,7 +106,7 @@ final class PromiseAggregator
      */
     public function race(iterable $promises): PromiseContract
     {
-        /** @var Deferred<TItem> $deferred */
+        /** @var Deferred<TItem> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
 
         foreach ($this->listed($promises) as $promise) { // none: the result never settles
@@ -137,12 +135,12 @@ final class PromiseAggregator
 
         if ($items === []) {
             return Promise::rejected(
-                PromiseMisuseException::nothingToAwait('PromiseAggregator::any()'),
+                NothingToAwaitException::forAny(),
                 $this->loop,
             );
         }
 
-        /** @var Deferred<TItem> $deferred */
+        /** @var Deferred<TItem> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
         $errors = [];
         $remaining = count($items);
@@ -155,7 +153,7 @@ final class PromiseAggregator
 
                     // Zero only when every promise rejected: a fulfilled one never counts down
                     if (--$remaining === 0) {
-                        /** @var non-empty-list<\Throwable> $reasons one per promise, and there is at least one */
+                        /** @var non-empty-list<\Throwable> $reasons the analysers do not count: one reason per promise, and any() returned early for none (E-077). */
                         $reasons = array_values(self::inInputOrder($items, $errors));
                         $deferred->reject(AggregateException::allRejected($reasons));
                     }
@@ -184,18 +182,15 @@ final class PromiseAggregator
     {
         $items = $this->listed($promises);
 
-        if ($items === []) {
-            /** @var array<int|string, array{status: string, value?: mixed, reason?: \Throwable}> $none */
-            $none = [];
-            return Promise::resolved($none, $this->loop);
-        }
-
-        /** @var Deferred<array<int|string, array{status: string, value?: mixed, reason?: \Throwable}>> $deferred */
-
+        /** @var Deferred<array<int|string, array{status: string, value?: mixed, reason?: \Throwable}>> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
-        /** @var array<int|string, array{status: string, value?: mixed, reason?: \Throwable}> $results */
+
         $results = [];
         $remaining = count($items);
+
+        if ($remaining === 0) {
+            $deferred->resolve([]);
+        }
 
         foreach ($items as $index => $promise) {
             $promise->then(

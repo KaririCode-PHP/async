@@ -12,6 +12,7 @@ use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\Exception\LoopMisuseException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(TaskScheduler::class)]
@@ -41,7 +42,8 @@ final class TaskSchedulerTest extends TestCase
         $this->loop->method('cancel');
     }
 
-    public function testScheduleExecutesImmediately(): void
+    #[Test]
+    public function scheduleExecutesImmediately(): void
     {
         $scheduler = new TaskScheduler($this->loop);
 
@@ -51,7 +53,8 @@ final class TaskSchedulerTest extends TestCase
         $this->assertSame('done', $promise->wait());
     }
 
-    public function testScheduleRejectsOnException(): void
+    #[Test]
+    public function scheduleRejectsOnException(): void
     {
         $scheduler = new TaskScheduler($this->loop);
 
@@ -60,7 +63,8 @@ final class TaskSchedulerTest extends TestCase
         $this->assertSame(PromiseState::Rejected, $promise->state);
     }
 
-    public function testDelayReturnsDescriptor(): void
+    #[Test]
+    public function delayReturnsDescriptor(): void
     {
         $scheduler = new TaskScheduler($this->loop);
 
@@ -73,7 +77,8 @@ final class TaskSchedulerTest extends TestCase
         $this->assertTrue($executed); // Our mock executes immediately
     }
 
-    public function testEveryReturnsRecurringDescriptor(): void
+    #[Test]
+    public function everyReturnsRecurringDescriptor(): void
     {
         $scheduler = new TaskScheduler($this->loop);
 
@@ -83,7 +88,8 @@ final class TaskSchedulerTest extends TestCase
         $this->assertSame(5.0, $descriptor->intervalSeconds);
     }
 
-    public function testCancelRemovesTimer(): void
+    #[Test]
+    public function cancelRemovesTimer(): void
     {
         $scheduler = new TaskScheduler($this->loop);
 
@@ -94,7 +100,8 @@ final class TaskSchedulerTest extends TestCase
         $this->assertSame(0, $scheduler->pendingCount);
     }
 
-    public function testCancelWithUnknownDescriptorIsNoOp(): void
+    #[Test]
+    public function cancelWithUnknownDescriptorIsNoOp(): void
     {
         $scheduler = new TaskScheduler($this->loop);
 
@@ -109,7 +116,8 @@ final class TaskSchedulerTest extends TestCase
         $this->assertSame(0, $scheduler->pendingCount);
     }
 
-    public function testARefusedDelayIsNotCounted(): void
+    #[Test]
+    public function aRefusedDelayIsNotCounted(): void
     {
         $scheduler = new TaskScheduler(new LoopDriver());
 
@@ -123,7 +131,8 @@ final class TaskSchedulerTest extends TestCase
         self::assertSame(0, $scheduler->pendingCount);
     }
 
-    public function testARecurringTaskNeedsAnIntervalAboveZero(): void
+    #[Test]
+    public function aRecurringTaskNeedsAnIntervalAboveZero(): void
     {
         $scheduler = new TaskScheduler(new LoopDriver());
 
@@ -139,7 +148,8 @@ final class TaskSchedulerTest extends TestCase
         self::assertSame(0, $scheduler->pendingCount);
     }
 
-    public function testTasksQueuedInOneTickShareOneDeferredCallback(): void
+    #[Test]
+    public function tasksQueuedInOneTickShareOneDeferredCallback(): void
     {
         $loop = $this->createMock(EventLoop::class);
         $drains = [];
@@ -159,7 +169,8 @@ final class TaskSchedulerTest extends TestCase
         self::assertCount(2, $drains);
     }
 
-    public function testADelayedTaskIsPendingUntilItRuns(): void
+    #[Test]
+    public function aDelayedTaskIsPendingUntilItRuns(): void
     {
         $loop = new LoopDriver();
         $scheduler = new TaskScheduler($loop);
@@ -178,7 +189,8 @@ final class TaskSchedulerTest extends TestCase
         self::assertSame(0, $scheduler->pendingCount);
     }
 
-    public function testDescriptorsAreNumberedFromOneWhateverIsScheduledBetween(): void
+    #[Test]
+    public function descriptorsAreNumberedFromOneWhateverIsScheduledBetween(): void
     {
         $scheduler = new TaskScheduler($this->loop);
 

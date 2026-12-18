@@ -8,19 +8,22 @@ use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Enum\PromiseState;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(Deferred::class)]
 #[CoversClass(Promise::class)]
 final class DeferredTest extends TestCase
 {
-    public function testPromiseStartsPending(): void
+    #[Test]
+    public function promiseStartsPending(): void
     {
         $deferred = new Deferred();
         $this->assertSame(PromiseState::Pending, $deferred->promise->state);
     }
 
-    public function testResolveFulfillsThePromise(): void
+    #[Test]
+    public function resolveFulfillsThePromise(): void
     {
         $deferred = new Deferred();
         $deferred->resolve('hello');
@@ -29,7 +32,8 @@ final class DeferredTest extends TestCase
         $this->assertSame('hello', $deferred->promise->wait());
     }
 
-    public function testRejectRejectsThePromise(): void
+    #[Test]
+    public function rejectRejectsThePromise(): void
     {
         $deferred = new Deferred();
         $deferred->reject(new \RuntimeException('fail'));
@@ -40,7 +44,8 @@ final class DeferredTest extends TestCase
         $deferred->promise->wait();
     }
 
-    public function testPromiseReturnsSameInstance(): void
+    #[Test]
+    public function promiseReturnsSameInstance(): void
     {
         $deferred = new Deferred();
         $this->assertSame($deferred->promise, $deferred->promise);

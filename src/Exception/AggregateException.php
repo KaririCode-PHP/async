@@ -11,8 +11,11 @@ use KaririCode\Exception\RuntimeException;
  * reasons, one per promise in input order, travel with it. The analogue of
  * JavaScript's AggregateError.
  *
- * ARFA 1.3: P5. Spec V4.3.3: final, a kariricode/contract Runtime failure,
- * built by a named constructor; the first reason is chained as previous.
+ * One final class per failure (KaririCode Specification 4.8.1 §8.4,
+ * ADR-011): a kariricode/contract Runtime failure, code AS_3014
+ * (AsCode::AllRejected). Its private constructor fixes the code; its
+ * named constructor states the rule, and the first reason is chained as
+ * previous.
  *
  * Preconditions: at least one reason.
  *
@@ -28,14 +31,14 @@ use KaririCode\Exception\RuntimeException;
  *         }
  *     });
  *
- * References: KaririCode Spec V4.3.3 §8.4; ECMAScript AggregateError;
- * ADR-005.
+ * References: KaririCode Specification 4.8.1 §8.4; ECMAScript
+ * AggregateError; ADR-005, ADR-011.
  *
  * @see https://tc39.es/ecma262/#sec-aggregate-error-objects
  *
  * @api
  */
-final class AggregateException extends RuntimeException
+final class AggregateException extends RuntimeException implements AsyncException
 {
     /**
      * @param non-empty-list<\Throwable> $reasons

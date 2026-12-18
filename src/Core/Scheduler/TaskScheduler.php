@@ -8,7 +8,7 @@ use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Contract\Scheduler as SchedulerContract;
 use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Enum\TaskPriority;
-use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\Async\ValueObject\TaskDescriptor;
 use KaririCode\AsyncPrimitives\Core\Clock\SystemClock;
 use KaririCode\EventLoop\Contract\EventLoop;
@@ -63,7 +63,7 @@ final class TaskScheduler implements SchedulerContract
 
     private int $pending = 0;
 
-    /** @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored */
+    /** @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored; Psalm 6 reads a virtual hooked property as one the constructor must set (E-077) */
     public int $pendingCount {
         get => $this->pending;
     }
@@ -104,7 +104,7 @@ final class TaskScheduler implements SchedulerContract
         callable $task,
         TaskPriority $priority = TaskPriority::Normal,
     ): PromiseContract {
-        /** @var Deferred<TResult> $deferred */
+        /** @var Deferred<TResult> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
         ++$this->pending;
 
@@ -136,7 +136,7 @@ final class TaskScheduler implements SchedulerContract
         $this->ready = new \SplPriorityQueue();
 
         while (!$batch->isEmpty()) {
-            /** @var array{task: callable(): mixed, deferred: Deferred<mixed>} $entry */
+            /** @var array{task: callable(): mixed, deferred: Deferred<mixed>} $entry PHPStan types SplPriorityQueue::extract() for every extract flag, not the one the queue keeps (E-077). */
             $entry = $batch->extract();
             ['task' => $task, 'deferred' => $deferred] = $entry;
             --$this->pending; // pending until it starts
@@ -173,7 +173,7 @@ final class TaskScheduler implements SchedulerContract
     public function every(callable $task, float $intervalSeconds): TaskDescriptor
     {
         if (!($intervalSeconds > 0.0 && is_finite($intervalSeconds))) {
-            throw InvalidConfigurationException::invalidValue('intervalSeconds', 'must be a finite number of seconds above 0');
+            throw InvalidSettingException::notPositiveSeconds('intervalSeconds');
         }
 
         $descriptor = $this->createDescriptor(TaskPriority::Normal, $intervalSeconds);

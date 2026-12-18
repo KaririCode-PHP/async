@@ -98,7 +98,7 @@ final class ArfaAsyncProcessor
         $promises = [];
 
         foreach ($steps as $step) {
-            /** @var Deferred<TResult> $deferred */
+            /** @var Deferred<TResult> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
             $deferred = new Deferred($this->loop);
 
             $this->loop->defer(static function () use ($step, $input, $deferred): void {
@@ -126,7 +126,7 @@ final class ArfaAsyncProcessor
      */
     public function wrapStep(callable $step): PromiseContract
     {
-        /** @var Deferred<TResult> $deferred */
+        /** @var Deferred<TResult> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
 
         $this->loop->defer(static function () use ($step, $deferred): void {
