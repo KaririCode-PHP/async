@@ -8,18 +8,21 @@ use KaririCode\Async\Core\Channel\UnbufferedChannel;
 use KaririCode\Async\Core\Worker\FiberWorker;
 use KaririCode\Async\Enum\WorkerStatus;
 use KaririCode\Async\Exception\ChannelMisuseException;
+use KaririCode\Async\Exception\OutsideFiberException;
 use KaririCode\Async\Exception\WorkerCapacityException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(FiberWorker::class)]
 #[CoversClass(UnbufferedChannel::class)]
-#[CoversClass(ChannelMisuseException::class)]
+#[CoversClass(OutsideFiberException::class)]
 #[CoversClass(WorkerCapacityException::class)]
 final class FiberWorkerTest extends TestCase
 {
-    public function testEachTaskRunsInsideAFiber(): void
+    #[Test]
+    public function eachTaskRunsInsideAFiber(): void
     {
         $loop = new LoopDriver();
         $where = null;
@@ -34,7 +37,8 @@ final class FiberWorkerTest extends TestCase
         self::assertTrue($where);
     }
 
-    public function testTasksCommunicateThroughAnUnbufferedChannel(): void
+    #[Test]
+    public function tasksCommunicateThroughAnUnbufferedChannel(): void
     {
         $loop = new LoopDriver();
         $worker = new FiberWorker('w', $loop);
@@ -67,7 +71,8 @@ final class FiberWorkerTest extends TestCase
         self::assertSame(WorkerStatus::Idle, $worker->status);
     }
 
-    public function testTaskCanAwaitAnEventLoopSuspension(): void
+    #[Test]
+    public function taskCanAwaitAnEventLoopSuspension(): void
     {
         $loop = new LoopDriver();
         $result = null;
@@ -88,7 +93,8 @@ final class FiberWorkerTest extends TestCase
         self::assertSame('io-ready', $result);
     }
 
-    public function testABurstOfSubmissionsIsCappedBeforeTheLoopRuns(): void
+    #[Test]
+    public function aBurstOfSubmissionsIsCappedBeforeTheLoopRuns(): void
     {
         $worker = new FiberWorker('w', new LoopDriver(), maxConcurrentFibers: 2);
         $worker->submit(static fn(): int => 1);
@@ -98,7 +104,8 @@ final class FiberWorkerTest extends TestCase
         $worker->submit(static fn(): int => 3);
     }
 
-    public function testAFailingTaskRejectsAndReleasesItsSlot(): void
+    #[Test]
+    public function aFailingTaskRejectsAndReleasesItsSlot(): void
     {
         $loop = new LoopDriver();
         $worker = new FiberWorker('w', $loop, maxConcurrentFibers: 1);
@@ -114,7 +121,8 @@ final class FiberWorkerTest extends TestCase
         self::assertSame(0, $worker->activeFibers);
     }
 
-    public function testBlockingChannelUseOutsideAFiberFailsWithAQueueError(): void
+    #[Test]
+    public function blockingChannelUseOutsideAFiberFailsWithAQueueError(): void
     {
         $this->expectException(ChannelMisuseException::class);
         $this->expectExceptionCode(3023);

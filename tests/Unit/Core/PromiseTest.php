@@ -7,22 +7,28 @@ namespace KaririCode\Async\Tests\Unit\Core;
 use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Enum\PromiseState;
 use KaririCode\Async\Exception\PromiseMisuseException;
+use KaririCode\Async\Exception\ResolvedWithItselfException;
+use KaririCode\Async\Exception\WaitWithoutLoopException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(Promise::class)]
-#[CoversClass(PromiseMisuseException::class)]
+#[CoversClass(ResolvedWithItselfException::class)]
+#[CoversClass(WaitWithoutLoopException::class)]
 final class PromiseTest extends TestCase
 {
     // ── Settlement ────────────────────────────────────────────────
 
-    public function testStartsInPendingState(): void
+    #[Test]
+    public function startsInPendingState(): void
     {
         $promise = new Promise();
         $this->assertSame(PromiseState::Pending, $promise->state);
     }
 
-    public function testResolveFulfillsWithValue(): void
+    #[Test]
+    public function resolveFulfillsWithValue(): void
     {
         $promise = new Promise();
         $promise->resolve(42);
@@ -31,7 +37,8 @@ final class PromiseTest extends TestCase
         $this->assertSame(42, $promise->wait());
     }
 
-    public function testRejectSetsRejectedState(): void
+    #[Test]
+    public function rejectSetsRejectedState(): void
     {
         $exception = new \RuntimeException('fail');
         $promise = new Promise();
@@ -44,7 +51,8 @@ final class PromiseTest extends TestCase
         $promise->wait();
     }
 
-    public function testDoubleResolveIsIgnored(): void
+    #[Test]
+    public function doubleResolveIsIgnored(): void
     {
         $promise = new Promise();
         $promise->resolve(1);
@@ -53,7 +61,8 @@ final class PromiseTest extends TestCase
         $this->assertSame(1, $promise->wait());
     }
 
-    public function testDoubleRejectIsIgnored(): void
+    #[Test]
+    public function doubleRejectIsIgnored(): void
     {
         $promise = new Promise();
         $promise->reject(new \RuntimeException('first'));
@@ -66,7 +75,8 @@ final class PromiseTest extends TestCase
         }
     }
 
-    public function testResolveAfterRejectIsIgnored(): void
+    #[Test]
+    public function resolveAfterRejectIsIgnored(): void
     {
         $promise = new Promise();
         $promise->reject(new \RuntimeException('rejected'));
@@ -77,7 +87,8 @@ final class PromiseTest extends TestCase
 
     // ── Resolution procedure §2.3 ────────────────────────────────
 
-    public function testResolvingWithSelfRejects(): void
+    #[Test]
+    public function resolvingWithSelfRejects(): void
     {
         $promise = new Promise();
         $promise->resolve($promise);
@@ -92,7 +103,8 @@ final class PromiseTest extends TestCase
         }
     }
 
-    public function testResolvingWithAnotherPromiseAdoptsItsState(): void
+    #[Test]
+    public function resolvingWithAnotherPromiseAdoptsItsState(): void
     {
         $inner = new Promise();
         $outer = new Promise();
@@ -106,7 +118,8 @@ final class PromiseTest extends TestCase
         $this->assertSame('adopted', $outer->wait());
     }
 
-    public function testResolvingWithRejectedPromiseAdoptsRejection(): void
+    #[Test]
+    public function resolvingWithRejectedPromiseAdoptsRejection(): void
     {
         $inner = new Promise();
         $inner->reject(new \RuntimeException('inner failure'));
@@ -119,7 +132,8 @@ final class PromiseTest extends TestCase
 
     // ── Chaining §2.2 ────────────────────────────────────────────
 
-    public function testThenReturnsNewPromise(): void
+    #[Test]
+    public function thenReturnsNewPromise(): void
     {
         /** @var Promise<int> $promise */
         $promise = new Promise();
@@ -128,7 +142,8 @@ final class PromiseTest extends TestCase
         $this->assertNotSame($promise, $chained);
     }
 
-    public function testThenChainsOnFulfillment(): void
+    #[Test]
+    public function thenChainsOnFulfillment(): void
     {
         /** @var Promise<int> $promise */
         $promise = new Promise();
@@ -139,7 +154,8 @@ final class PromiseTest extends TestCase
         $this->assertSame(42, $chained->wait());
     }
 
-    public function testThenChainsOnRejection(): void
+    #[Test]
+    public function thenChainsOnRejection(): void
     {
         $promise = new Promise();
         $chained = $promise->then(null, fn(\Throwable $e) => 'recovered: ' . $e->getMessage());
@@ -149,7 +165,8 @@ final class PromiseTest extends TestCase
         $this->assertSame('recovered: oops', $chained->wait());
     }
 
-    public function testThenPropagatesFulfillmentWhenNoHandler(): void
+    #[Test]
+    public function thenPropagatesFulfillmentWhenNoHandler(): void
     {
         /** @var Promise<string> $promise */
         $promise = new Promise();
@@ -160,7 +177,8 @@ final class PromiseTest extends TestCase
         $this->assertSame('passthrough', $chained->wait());
     }
 
-    public function testThenPropagatesRejectionWhenNoHandler(): void
+    #[Test]
+    public function thenPropagatesRejectionWhenNoHandler(): void
     {
         /** @var Promise<string> $promise */
         $promise = new Promise();
@@ -171,7 +189,8 @@ final class PromiseTest extends TestCase
         $this->assertSame(PromiseState::Rejected, $chained->state);
     }
 
-    public function testMultipleThenChains(): void
+    #[Test]
+    public function multipleThenChains(): void
     {
         /** @var Promise<int> $promise */
         $promise = new Promise();
@@ -185,7 +204,8 @@ final class PromiseTest extends TestCase
         $this->assertSame('result: 50', $result->wait());
     }
 
-    public function testThenHandlerExceptionRejectsChild(): void
+    #[Test]
+    public function thenHandlerExceptionRejectsChild(): void
     {
         $promise = new Promise();
         $chained = $promise->then(fn() => throw new \LogicException('handler failed'));
@@ -197,7 +217,8 @@ final class PromiseTest extends TestCase
 
     // ── catch ─────────────────────────────────────────────────────
 
-    public function testCatchHandlesRejection(): void
+    #[Test]
+    public function catchHandlesRejection(): void
     {
         $promise = new Promise();
         $caught = $promise->catch(fn(\Throwable $e) => 'caught: ' . $e->getMessage());
@@ -209,7 +230,8 @@ final class PromiseTest extends TestCase
 
     // ── finally ───────────────────────────────────────────────────
 
-    public function testFinallyCalledOnFulfillment(): void
+    #[Test]
+    public function finallyCalledOnFulfillment(): void
     {
         $finallyCalled = false;
         $promise = new Promise();
@@ -223,7 +245,8 @@ final class PromiseTest extends TestCase
         $this->assertTrue($finallyCalled);
     }
 
-    public function testFinallyCalledOnRejection(): void
+    #[Test]
+    public function finallyCalledOnRejection(): void
     {
         $finallyCalled = false;
         $promise = new Promise();
@@ -241,7 +264,8 @@ final class PromiseTest extends TestCase
         $this->assertTrue($finallyCalled);
     }
 
-    public function testFinallyExceptionOverridesOriginal(): void
+    #[Test]
+    public function finallyExceptionOverridesOriginal(): void
     {
         $promise = new Promise();
         $final = $promise->finally(fn() => throw new \LogicException('finally error'));
@@ -253,7 +277,8 @@ final class PromiseTest extends TestCase
 
     // ── Executor ──────────────────────────────────────────────────
 
-    public function testExecutorReceivesResolveAndReject(): void
+    #[Test]
+    public function executorReceivesResolveAndReject(): void
     {
         $promise = new Promise(function (callable $resolve) {
             $resolve('from executor');
@@ -262,7 +287,8 @@ final class PromiseTest extends TestCase
         $this->assertSame('from executor', $promise->wait());
     }
 
-    public function testExecutorExceptionRejectsPromise(): void
+    #[Test]
+    public function executorExceptionRejectsPromise(): void
     {
         $promise = new Promise(function () {
             throw new \RuntimeException('executor boom');
@@ -273,7 +299,8 @@ final class PromiseTest extends TestCase
 
     // ── Static factories ──────────────────────────────────────────
 
-    public function testResolvedFactory(): void
+    #[Test]
+    public function resolvedFactory(): void
     {
         $promise = Promise::resolved(99);
 
@@ -281,7 +308,8 @@ final class PromiseTest extends TestCase
         $this->assertSame(99, $promise->wait());
     }
 
-    public function testRejectedFactory(): void
+    #[Test]
+    public function rejectedFactory(): void
     {
         $promise = Promise::rejected(new \RuntimeException('static'));
 
@@ -290,7 +318,8 @@ final class PromiseTest extends TestCase
 
     // ── Already-settled handler dispatch ──────────────────────────
 
-    public function testThenOnAlreadyFulfilledPromiseExecutesHandler(): void
+    #[Test]
+    public function thenOnAlreadyFulfilledPromiseExecutesHandler(): void
     {
         $promise = Promise::resolved(10);
         $chained = $promise->then(fn(int $v) => $v + 5);
@@ -298,7 +327,8 @@ final class PromiseTest extends TestCase
         $this->assertSame(15, $chained->wait());
     }
 
-    public function testCatchOnAlreadyRejectedPromiseExecutesHandler(): void
+    #[Test]
+    public function catchOnAlreadyRejectedPromiseExecutesHandler(): void
     {
         $promise = Promise::rejected(new \RuntimeException('already'));
         $caught = $promise->catch(fn(\Throwable $e) => 'caught');
@@ -306,7 +336,8 @@ final class PromiseTest extends TestCase
         $this->assertSame('caught', $caught->wait());
     }
 
-    public function testWaitingForAPendingPromiseWithoutALoopFailsAtOnce(): void
+    #[Test]
+    public function waitingForAPendingPromiseWithoutALoopFailsAtOnce(): void
     {
         $promise = new Promise();
         $started = hrtime(true);

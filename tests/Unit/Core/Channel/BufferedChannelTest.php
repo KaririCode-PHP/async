@@ -5,15 +5,24 @@ declare(strict_types=1);
 namespace KaririCode\Async\Tests\Unit\Core\Channel;
 
 use KaririCode\Async\Core\Channel\BufferedChannel;
+use KaririCode\Async\Exception\ChannelClosedException;
+use KaririCode\Async\Exception\ChannelFullException;
 use KaririCode\Async\Exception\ChannelMisuseException;
+use KaririCode\Async\Exception\InvalidCapacityException;
 use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\NullSentException;
+use KaririCode\Async\Exception\OutsideFiberException;
 use KaririCode\EventLoop\Contract\EventLoop;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(BufferedChannel::class)]
-#[CoversClass(ChannelMisuseException::class)]
-#[CoversClass(InvalidConfigurationException::class)]
+#[CoversClass(ChannelClosedException::class)]
+#[CoversClass(ChannelFullException::class)]
+#[CoversClass(NullSentException::class)]
+#[CoversClass(OutsideFiberException::class)]
+#[CoversClass(InvalidCapacityException::class)]
 final class BufferedChannelTest extends TestCase
 {
     private EventLoop $loop;
@@ -28,14 +37,16 @@ final class BufferedChannelTest extends TestCase
         });
     }
 
-    public function testInvalidCapacityThrows(): void
+    #[Test]
+    public function invalidCapacityThrows(): void
     {
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionCode(3024);
         new BufferedChannel($this->loop, 0);
     }
 
-    public function testTrySendAndTryReceive(): void
+    #[Test]
+    public function trySendAndTryReceive(): void
     {
         $channel = new BufferedChannel($this->loop, 3);
 
@@ -59,7 +70,8 @@ final class BufferedChannelTest extends TestCase
         $this->assertFalse($channel->tryReceive($value));
     }
 
-    public function testClosePreventsFurtherSends(): void
+    #[Test]
+    public function closePreventsFurtherSends(): void
     {
         $channel = new BufferedChannel($this->loop, 2);
         $channel->close();
@@ -68,7 +80,8 @@ final class BufferedChannelTest extends TestCase
         $this->assertFalse($channel->trySend('nope'));
     }
 
-    public function testSendOnClosedChannelThrows(): void
+    #[Test]
+    public function sendOnClosedChannelThrows(): void
     {
         $channel = new BufferedChannel($this->loop, 2);
         $channel->close();
@@ -77,7 +90,8 @@ final class BufferedChannelTest extends TestCase
         $channel->send('nope');
     }
 
-    public function testReceiveReturnsNullWhenClosedAndEmpty(): void
+    #[Test]
+    public function receiveReturnsNullWhenClosedAndEmpty(): void
     {
         $channel = new BufferedChannel($this->loop, 2);
         $channel->trySend('last');
@@ -93,7 +107,8 @@ final class BufferedChannelTest extends TestCase
         $this->assertFalse($channel->tryReceive($value));
     }
 
-    public function testIsEmptyReflectsBufferState(): void
+    #[Test]
+    public function isEmptyReflectsBufferState(): void
     {
         $channel = new BufferedChannel($this->loop, 5);
 
@@ -107,7 +122,8 @@ final class BufferedChannelTest extends TestCase
         $this->assertTrue($channel->isEmpty());
     }
 
-    public function testGetCapacity(): void
+    #[Test]
+    public function getCapacity(): void
     {
         $channel = new BufferedChannel($this->loop, 10);
         $this->assertSame(10, $channel->capacity);

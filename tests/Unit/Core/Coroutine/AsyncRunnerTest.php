@@ -12,19 +12,22 @@ use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Enum\PromiseState;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(AsyncRunner::class)]
 #[CoversClass(GeneratorCoroutine::class)]
 final class AsyncRunnerTest extends TestCase
 {
-    public function testRunWithNonGeneratorReturnsResolvedPromise(): void
+    #[Test]
+    public function runWithNonGeneratorReturnsResolvedPromise(): void
     {
         $promise = AsyncRunner::run(fn() => 42);
         $this->assertSame(42, $promise->wait());
     }
 
-    public function testRunWithGeneratorResolvesYieldedValues(): void
+    #[Test]
+    public function runWithGeneratorResolvesYieldedValues(): void
     {
         $promise = AsyncRunner::run(function () {
             $a = yield Promise::resolved(10);
@@ -38,7 +41,8 @@ final class AsyncRunnerTest extends TestCase
         $this->assertSame(30, $promise->wait());
     }
 
-    public function testRunWithGeneratorPropagatesYieldedRejection(): void
+    #[Test]
+    public function runWithGeneratorPropagatesYieldedRejection(): void
     {
         $promise = AsyncRunner::run(function () {
             try {
@@ -53,7 +57,8 @@ final class AsyncRunnerTest extends TestCase
         $this->assertSame('caught: inner fail', $promise->wait());
     }
 
-    public function testRunRejectsOnUncaughtGeneratorException(): void
+    #[Test]
+    public function runRejectsOnUncaughtGeneratorException(): void
     {
         $promise = AsyncRunner::run(function () {
             yield Promise::resolved(1);
@@ -71,7 +76,8 @@ final class AsyncRunnerTest extends TestCase
         }
     }
 
-    public function testRunWithPlainYieldedValues(): void
+    #[Test]
+    public function runWithPlainYieldedValues(): void
     {
         $promise = AsyncRunner::run(function () {
             $a = yield 5;
@@ -85,7 +91,8 @@ final class AsyncRunnerTest extends TestCase
         $this->assertSame(15, $promise->wait());
     }
 
-    public function testRunRejectsIfCoroutineFactoryThrows(): void
+    #[Test]
+    public function runRejectsIfCoroutineFactoryThrows(): void
     {
         $promise = AsyncRunner::run(function () {
             throw new \RuntimeException('factory error');
@@ -95,7 +102,8 @@ final class AsyncRunnerTest extends TestCase
         $this->assertSame(PromiseState::Rejected, $promise->state);
     }
 
-    public function testRunWithEmptyGenerator(): void
+    #[Test]
+    public function runWithEmptyGenerator(): void
     {
         $promise = AsyncRunner::run(static function (): \Generator {
             yield from []; // a generator that yields nothing
@@ -106,7 +114,8 @@ final class AsyncRunnerTest extends TestCase
         $this->assertSame('done', $promise->wait());
     }
 
-    public function testRunWithNestedPromiseChain(): void
+    #[Test]
+    public function runWithNestedPromiseChain(): void
     {
         $promise = AsyncRunner::run(function () {
             $inner = Promise::resolved(3)->then(fn(int $v) => $v * 7);
@@ -118,7 +127,8 @@ final class AsyncRunnerTest extends TestCase
         $this->assertSame(21, $promise->wait());
     }
 
-    public function testAYieldedAwaitableIsAwaited(): void
+    #[Test]
+    public function aYieldedAwaitableIsAwaited(): void
     {
         $loop = new LoopDriver();
         $inner = new GeneratorCoroutine(static function (): \Generator {
@@ -138,7 +148,8 @@ final class AsyncRunnerTest extends TestCase
         self::assertSame(42, $promise->wait());
     }
 
-    public function testParallelCoroutinesKeepTheirKeysAndTheFirstFailureRejects(): void
+    #[Test]
+    public function parallelCoroutinesKeepTheirKeysAndTheFirstFailureRejects(): void
     {
         $loop = new LoopDriver();
         $later = static fn(float $seconds, string $value): \Closure => static function () use ($loop, $seconds, $value): \Generator {
@@ -159,7 +170,8 @@ final class AsyncRunnerTest extends TestCase
         $failure->wait();
     }
 
-    public function testEachToPromiseStartsTheCoroutineAgain(): void
+    #[Test]
+    public function eachToPromiseStartsTheCoroutineAgain(): void
     {
         $runs = 0;
         $coroutine = new GeneratorCoroutine(static function () use (&$runs): \Generator {
@@ -173,7 +185,8 @@ final class AsyncRunnerTest extends TestCase
         self::assertSame(2, $coroutine->toPromise()->wait());
     }
 
-    public function testAnAwaitableThatCannotProduceItsPromiseRejectsTheCoroutine(): void
+    #[Test]
+    public function anAwaitableThatCannotProduceItsPromiseRejectsTheCoroutine(): void
     {
         $loop = new LoopDriver();
         $broken = new class implements Awaitable {

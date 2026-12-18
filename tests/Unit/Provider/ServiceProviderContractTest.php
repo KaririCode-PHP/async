@@ -11,6 +11,7 @@ use KaririCode\Async\Core\PromiseFactory;
 use KaririCode\Async\Core\Scheduler\TaskScheduler;
 use KaririCode\Async\Core\Worker\WorkerPool;
 use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\Async\Provider\AsyncServiceProvider;
 use KaririCode\Async\Tests\Fixture\ArrayContainer;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
@@ -19,20 +20,23 @@ use KaririCode\Contract\DI\ServiceProvider;
 use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(AsyncServiceProvider::class)]
 #[\PHPUnit\Framework\Attributes\UsesClass(PromiseFactory::class)]
 #[CoversClass(AsyncConfiguration::class)]
-#[CoversClass(InvalidConfigurationException::class)]
+#[CoversClass(InvalidSettingException::class)]
 final class ServiceProviderContractTest extends TestCase
 {
-    public function testImplementsTheContractProvider(): void
+    #[Test]
+    public function implementsTheContractProvider(): void
     {
         self::assertInstanceOf(ServiceProvider::class, new AsyncServiceProvider());
     }
 
-    public function testRegisterBindsEveryFactoryWithoutResolving(): void
+    #[Test]
+    public function registerBindsEveryFactoryWithoutResolving(): void
     {
         $container = new ArrayContainer();
         $provider = new AsyncServiceProvider();
@@ -45,7 +49,8 @@ final class ServiceProviderContractTest extends TestCase
         }
     }
 
-    public function testServicesAreSingletonsOnTheContainersLoop(): void
+    #[Test]
+    public function servicesAreSingletonsOnTheContainersLoop(): void
     {
         $container = new ArrayContainer();
         $loop = new LoopDriver();
@@ -61,7 +66,8 @@ final class ServiceProviderContractTest extends TestCase
         self::assertInstanceOf(TaskScheduler::class, $container->get(TaskScheduler::class));
     }
 
-    public function testWithoutABoundLoopItBindsOneTheApplicationCanRun(): void
+    #[Test]
+    public function withoutABoundLoopItBindsOneTheApplicationCanRun(): void
     {
         $container = new ArrayContainer();
         (new AsyncServiceProvider())->register($container);
@@ -73,7 +79,8 @@ final class ServiceProviderContractTest extends TestCase
         self::assertInstanceOf(PromiseAggregator::class, $container->get(PromiseAggregator::class));
     }
 
-    public function testTheSchedulerContractResolvesToTheSameScheduler(): void
+    #[Test]
+    public function theSchedulerContractResolvesToTheSameScheduler(): void
     {
         $container = new ArrayContainer();
         $container->instance(EventLoop::class, new LoopDriver());
@@ -82,7 +89,8 @@ final class ServiceProviderContractTest extends TestCase
         self::assertSame($container->get(TaskScheduler::class), $container->get(Scheduler::class));
     }
 
-    public function testTheContractsPromisePortResolvesToTheFactoryOnTheLoop(): void
+    #[Test]
+    public function theContractsPromisePortResolvesToTheFactoryOnTheLoop(): void
     {
         $container = new ArrayContainer();
         $container->instance(EventLoop::class, new LoopDriver());
@@ -94,7 +102,8 @@ final class ServiceProviderContractTest extends TestCase
         self::assertSame($container->get(PromiseFactory::class), $promises);
     }
 
-    public function testABindingThatIsNotAnEventLoopIsRefused(): void
+    #[Test]
+    public function aBindingThatIsNotAnEventLoopIsRefused(): void
     {
         $container = new ArrayContainer();
         $container->instance(EventLoop::class, new \stdClass());
@@ -105,7 +114,8 @@ final class ServiceProviderContractTest extends TestCase
         $container->get(PromiseAggregator::class);
     }
 
-    public function testATaskSchedulerBindingThatIsNotOneIsRefused(): void
+    #[Test]
+    public function aTaskSchedulerBindingThatIsNotOneIsRefused(): void
     {
         $container = new ArrayContainer();
         $container->instance(EventLoop::class, new LoopDriver());
@@ -116,7 +126,8 @@ final class ServiceProviderContractTest extends TestCase
         $container->get(Scheduler::class);
     }
 
-    public function testTheConfigurationReachesTheServices(): void
+    #[Test]
+    public function theConfigurationReachesTheServices(): void
     {
         $container = new ArrayContainer();
         $container->instance(EventLoop::class, new LoopDriver());
@@ -131,7 +142,8 @@ final class ServiceProviderContractTest extends TestCase
         self::assertSame(1, $broadcast->subscribe()->capacity);
     }
 
-    public function testBootDoesNothing(): void
+    #[Test]
+    public function bootDoesNothing(): void
     {
         $container = new ArrayContainer();
         $provider = new AsyncServiceProvider();
@@ -141,14 +153,16 @@ final class ServiceProviderContractTest extends TestCase
         self::assertSame(0, $container->resolutions);
     }
 
-    public function testTheDefaultConfigurationIsFourWorkersAndBuffersOf64(): void
+    #[Test]
+    public function theDefaultConfigurationIsFourWorkersAndBuffersOf64(): void
     {
         $configuration = new AsyncConfiguration();
 
         self::assertSame([4, 64], [$configuration->maxWorkers, $configuration->broadcastBufferCapacity]);
     }
 
-    public function testAConfigurationCountBelowOneIsRefused(): void
+    #[Test]
+    public function aConfigurationCountBelowOneIsRefused(): void
     {
         foreach ([['maxWorkers' => 0], ['broadcastBufferCapacity' => 0]] as $arguments) {
             try {

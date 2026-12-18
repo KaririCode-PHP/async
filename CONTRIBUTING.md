@@ -10,9 +10,9 @@ composer security    # audit of the runtime and the toolchain, secret scan
 composer sbom        # CycloneDX 1.5 SBOM
 ```
 
-[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs (ADR-009). Install 1.8.0 and check it against its published SHA-256. Mutation testing needs pcov or Xdebug. psr/simple-cache and psr/event-dispatcher come with the toolchain, for the tests of the optional integrations.
+[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs (ADR-009). Install 1.9.0 and check it against its published SHA-256. Mutation testing needs pcov or Xdebug. psr/simple-cache and psr/event-dispatcher come with the toolchain, for the tests of the optional integrations.
 
-## Code rules (KaririCode Spec V4.3.3)
+## Code rules (KaririCode Specification 4.8.1)
 
 - **Files.** `declare(strict_types=1)`, one type per file, PSR-4, PER Coding Style.
 - **Type docblocks.** Each states the domain role, its preconditions, thread-safety and side effects, a usage example, references and an `@see` link (§17). The conformance suite checks the markers, that every example parses, and that a type an ADR discusses cites it.
@@ -20,8 +20,8 @@ composer sbom        # CycloneDX 1.5 SBOM
 - **Time.** "Now" comes from an injected PSR-20 clock; durations, deadlines and timers use `hrtime()` or the loop.
 - **Loops.** Code receives its `EventLoop` explicitly; nothing creates a process-wide one. A fiber resumed by another operation is resumed through a deferred callback.
 - **Complexity.** Cyclomatic ≤ 10, cognitive ≤ 15, nesting ≤ 3, parameters ≤ 4 (§13). `tools/complexity-baseline.json` lists accepted breaches with their reasons; it is empty and may only stay so.
-- **Exceptions.** A failure is a final class in a kariricode/contract family, built by a named constructor with an `AsCode` case (ADR-005). Messages are fixed text; values from the caller go through `quote()`. A new code takes the next free number in its subsystem's range; a released code is never renumbered or reused (ADR-005).
-- **Tests.** Every bug fix ships with a test that fails without it. Properties run on Eris (`ERIS_SEED` reproduces a run).
+- **Exceptions.** Each `AsCode` case is its own final class in a kariricode/contract family, with a private constructor that fixes the code and one named constructor per rule, which takes no text from its caller (§8.4; ADR-005, ADR-011); `ExceptionShapeTest` checks the shape. Messages are fixed text; an identifier goes through `quote()`, and a rejected value stays out of the message as typed data (E-047). A new code takes the next free number in its subsystem's range; a released code is never renumbered or reused (ADR-005).
+- **Tests.** Each test carries `#[Test]` and is named by its behaviour, without the `test` prefix (§19.8). Every bug fix ships with a test that fails without it. Properties run on Eris (`ERIS_SEED` reproduces a run).
 
 ## Decisions and releases
 

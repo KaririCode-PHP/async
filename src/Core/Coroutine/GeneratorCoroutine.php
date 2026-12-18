@@ -70,7 +70,7 @@ final class GeneratorCoroutine implements Awaitable
     #[\Override]
     public function toPromise(): PromiseContract
     {
-        /** @var PromiseContract<TValue> $promise */
+        /** @var PromiseContract<TValue> $promise AsyncRunner::run() resolves with whatever a coroutine returns, which no analyser can type; the caller declares it as TValue (E-077). */
         $promise = AsyncRunner::run($this->factory, $this->loop);
 
         return $promise;

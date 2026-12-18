@@ -4,50 +4,35 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Exception;
 
-use KaririCode\Exception\ConfigurationException;
+// ── Exception: PromiseMisuseException ────────────────────────────────
+// A promise used against its rules (codes 3012, 3015, 3016).
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * A promise was used against its rules: resolved with itself (Promise/A+
- * §2.3.1), waited for without a loop that could settle it, or asked to
- * settle from no promises at all. Each is a bug in the calling code.
+ * A promise used against its rules: resolved with itself, waited for
+ * without a loop, or an aggregation of no promise.
  *
- * ARFA 1.3: P5. Spec V4.3.3: final, a kariricode/contract Configuration
- * failure, built by named constructors.
+ * Implemented by the final failures NothingToAwaitException (AS_3016),
+ * ResolvedWithItselfException (AS_3012), WaitWithoutLoopException
+ * (AS_3015). Since 6.0.0 it is an interface: each failure is its own final
+ * class (ADR-011), and a catch of this name keeps working.
  *
- * Preconditions: none.
+ * Preconditions: implemented only by the final exceptions of this
+ * namespace.
  *
- * Thread-safety: an exception belongs to the call that threw it.
+ * Thread-safety: an interface.
  *
  * Side effects: none.
  *
  * Example:
  *
- *     (new Promise())->wait();   // PromiseMisuseException 3015: no loop could settle it
+ *     try { $promise->wait(); } catch (PromiseMisuseException $e) { $log->error($e->getMessage()); }
  *
- * References: KaririCode Spec V4.3.3 §8.4; Promises/A+ §2.3.1; ADR-001;
- * ADR-005.
+ * References: ADR-001; ADR-006; KaririCode Specification 4.8.1 §8.4;
+ * ADR-005, ADR-011.
  *
- * @see https://promisesaplus.com/#point-48
+ * @see https://github.com/KaririCode-PHP/exception
  *
  * @api
  */
-final class PromiseMisuseException extends ConfigurationException
-{
-    public static function resolvedWithItself(): self
-    {
-        return new self(AsCode::ResolvedWithItself, 'A promise cannot be resolved with itself.');
-    }
-
-    public static function waitWithoutLoop(): self
-    {
-        return new self(AsCode::WaitWithoutLoop, 'A pending promise without an event loop cannot be waited for: nothing could settle it.');
-    }
-
-    /**
-     * @param string $method the aggregator method, named by this package
-     */
-    public static function nothingToAwait(string $method): self
-    {
-        return new self(AsCode::NothingToAwait, sprintf('%s needs at least one promise.', self::quote($method)));
-    }
-}
+interface PromiseMisuseException extends AsyncException {}

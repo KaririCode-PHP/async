@@ -68,3 +68,11 @@ E-047 forbids repeating input unquoted in messages.
 - KaririCode Spec V4.3.3 §8.4, E-047; kariricode/exception CODE-BLOCKS.md.
 - ADR-002, ADR-004, ADR-007.
 - https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
+
+## Amendment — 6.0.0 (2026-12-18)
+
+ADR-011 gives each code its own final class: three of the six exceptions of
+this record become interfaces of the same names, and a marker interface,
+`AsyncException`, takes every failure. The block, its codes, the families
+and the rule that messages quote what they name stay as this record
+decided.

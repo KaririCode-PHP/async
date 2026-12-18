@@ -9,6 +9,7 @@ use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Core\PromiseAggregator;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -23,7 +24,8 @@ final class AsyncFlowTest extends TestCase
 {
     // ── Promise chains + Aggregator ───────────────────────────────
 
-    public function testPromiseChainWithAggregator(): void
+    #[Test]
+    public function promiseChainWithAggregator(): void
     {
         $aggregator = new PromiseAggregator();
 
@@ -37,7 +39,8 @@ final class AsyncFlowTest extends TestCase
         $this->assertSame([10, 20, 30], $result);
     }
 
-    public function testCoroutineYieldingPromiseChains(): void
+    #[Test]
+    public function coroutineYieldingPromiseChains(): void
     {
         $promise = AsyncRunner::run(function () {
             $a = yield Promise::resolved(5)->then(fn(int $v) => $v + 1);
@@ -51,7 +54,8 @@ final class AsyncFlowTest extends TestCase
         $this->assertSame(18, $promise->wait());
     }
 
-    public function testCoroutineWithErrorRecovery(): void
+    #[Test]
+    public function coroutineWithErrorRecovery(): void
     {
         $promise = AsyncRunner::run(function () {
             try {
@@ -71,7 +75,8 @@ final class AsyncFlowTest extends TestCase
 
     // ── Deferred + Aggregator ─────────────────────────────────────
 
-    public function testDeferredWithAllSettled(): void
+    #[Test]
+    public function deferredWithAllSettled(): void
     {
         $aggregator = new PromiseAggregator();
 
@@ -89,7 +94,8 @@ final class AsyncFlowTest extends TestCase
 
     // ── Complex chain: coroutine → aggregator → then ──────────────
 
-    public function testCoroutineUsingAggregatorInternally(): void
+    #[Test]
+    public function coroutineUsingAggregatorInternally(): void
     {
         $aggregator = new PromiseAggregator();
 
@@ -106,7 +112,8 @@ final class AsyncFlowTest extends TestCase
         $this->assertSame(['alpha', 'beta', 'gamma'], $promise->wait());
     }
 
-    public function testNestedCoroutines(): void
+    #[Test]
+    public function nestedCoroutines(): void
     {
         $inner = fn() => AsyncRunner::run(function () {
             $x = yield Promise::resolved(7);
@@ -129,7 +136,8 @@ final class AsyncFlowTest extends TestCase
 
     // ── Promise adoption (spec §2.3.2) ────────────────────────────
 
-    public function testMultiLevelPromiseAdoption(): void
+    #[Test]
+    public function multiLevelPromiseAdoption(): void
     {
         $innermost = new Deferred();
         $middle = new Deferred();
@@ -144,7 +152,8 @@ final class AsyncFlowTest extends TestCase
 
     // ── Race + Coroutine ──────────────────────────────────────────
 
-    public function testRaceInCoroutine(): void
+    #[Test]
+    public function raceInCoroutine(): void
     {
         $aggregator = new PromiseAggregator();
 
@@ -164,7 +173,8 @@ final class AsyncFlowTest extends TestCase
 
     // ── any() with mixed outcomes ─────────────────────────────────
 
-    public function testAnyInCoroutineWithMixedOutcomes(): void
+    #[Test]
+    public function anyInCoroutineWithMixedOutcomes(): void
     {
         $aggregator = new PromiseAggregator();
 
@@ -183,7 +193,8 @@ final class AsyncFlowTest extends TestCase
 
     // ── Finally in chain ──────────────────────────────────────────
 
-    public function testFinallyInFullChain(): void
+    #[Test]
+    public function finallyInFullChain(): void
     {
         $cleanupCalled = false;
 

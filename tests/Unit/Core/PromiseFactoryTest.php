@@ -10,6 +10,7 @@ use KaririCode\Contract\Async\Promise as PromisePort;
 use KaririCode\Contract\Async\PromiseFactory as PromiseFactoryPort;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -21,7 +22,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Promise::class)]
 final class PromiseFactoryTest extends TestCase
 {
-    public function testThePromisesAreTheContractsPort(): void
+    #[Test]
+    public function thePromisesAreTheContractsPort(): void
     {
         $promises = new PromiseFactory(new LoopDriver());
 
@@ -30,7 +32,8 @@ final class PromiseFactoryTest extends TestCase
         self::assertInstanceOf(PromisePort::class, $promises->rejected(new \LogicException('x')));
     }
 
-    public function testAChainStartsOnTheLoopAndAdoptsAPromiseAHandlerReturns(): void
+    #[Test]
+    public function aChainStartsOnTheLoopAndAdoptsAPromiseAHandlerReturns(): void
     {
         $loop = new LoopDriver();
         $promises = new PromiseFactory($loop);
@@ -49,7 +52,8 @@ final class PromiseFactoryTest extends TestCase
         self::assertSame([42], $outcome);
     }
 
-    public function testAnErrorPropagatesUntilARejectionHandlerRecoversIt(): void
+    #[Test]
+    public function anErrorPropagatesUntilARejectionHandlerRecoversIt(): void
     {
         $loop = new LoopDriver();
         $promises = new PromiseFactory($loop);
@@ -74,7 +78,8 @@ final class PromiseFactoryTest extends TestCase
         self::assertSame('stock service down', $recovered);
     }
 
-    public function testRejectedNeverFulfils(): void
+    #[Test]
+    public function rejectedNeverFulfils(): void
     {
         $loop = new LoopDriver();
         $fulfilled = false;

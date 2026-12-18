@@ -7,12 +7,14 @@ namespace KaririCode\Async\Tests\Unit\Core;
 use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Core\PromiseInspector;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(PromiseInspector::class)]
 final class PromiseInspectorTest extends TestCase
 {
-    public function testIsPending(): void
+    #[Test]
+    public function isPending(): void
     {
         $promise = new Promise();
         $this->assertTrue(PromiseInspector::isPending($promise));
@@ -21,7 +23,8 @@ final class PromiseInspectorTest extends TestCase
         $this->assertFalse(PromiseInspector::isSettled($promise));
     }
 
-    public function testIsFulfilled(): void
+    #[Test]
+    public function isFulfilled(): void
     {
         $promise = Promise::resolved('ok');
         $this->assertFalse(PromiseInspector::isPending($promise));
@@ -30,7 +33,8 @@ final class PromiseInspectorTest extends TestCase
         $this->assertTrue(PromiseInspector::isSettled($promise));
     }
 
-    public function testIsRejected(): void
+    #[Test]
+    public function isRejected(): void
     {
         $promise = Promise::rejected(new \RuntimeException('fail'));
         $this->assertFalse(PromiseInspector::isPending($promise));

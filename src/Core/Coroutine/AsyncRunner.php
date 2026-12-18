@@ -83,7 +83,7 @@ final class AsyncRunner
     private static function step(\Closure $resume, \Generator $generator, Deferred $deferred, ?EventLoop $loop): void
     {
         try {
-            /** @var mixed $yielded a promise, an awaitable or a plain value */
+            /** @var mixed $yielded a promise, an awaitable or a plain value; Psalm reports a mixed assignment that no @var declares (E-077). */
             $yielded = $resume();
 
             if ($generator->valid()) {

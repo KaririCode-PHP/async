@@ -10,6 +10,7 @@ use KaririCode\Async\Enum\PromiseState;
 use KaririCode\EventLoop\Exception\LoopMisuseException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -21,7 +22,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Deferred::class)]
 final class PromiseOnTheLoopTest extends TestCase
 {
-    public function testHandlersRunAfterTheCurrentCodeEvenOnASettledPromise(): void
+    #[Test]
+    public function handlersRunAfterTheCurrentCodeEvenOnASettledPromise(): void
     {
         $loop = new LoopDriver();
         $order = [];
@@ -35,7 +37,8 @@ final class PromiseOnTheLoopTest extends TestCase
         self::assertSame(['after then()', 'handler'], $order);
     }
 
-    public function testWaitInMainRunsTheLoopUntilThePromiseSettles(): void
+    #[Test]
+    public function waitInMainRunsTheLoopUntilThePromiseSettles(): void
     {
         $loop = new LoopDriver();
         /** @var Deferred<string> $deferred */
@@ -46,7 +49,8 @@ final class PromiseOnTheLoopTest extends TestCase
         self::assertFalse($loop->isRunning());
     }
 
-    public function testWaitInMainRethrowsALaterRejection(): void
+    #[Test]
+    public function waitInMainRethrowsALaterRejection(): void
     {
         $loop = new LoopDriver();
         $deferred = new Deferred($loop);
@@ -56,7 +60,8 @@ final class PromiseOnTheLoopTest extends TestCase
         $deferred->promise->wait();
     }
 
-    public function testWaitInAFiberParksOnlyThatFiber(): void
+    #[Test]
+    public function waitInAFiberParksOnlyThatFiber(): void
     {
         $loop = new LoopDriver();
         /** @var Deferred<int> $deferred */
@@ -75,7 +80,8 @@ final class PromiseOnTheLoopTest extends TestCase
         self::assertTrue($fiber->isTerminated());
     }
 
-    public function testAPromiseNobodySettlesCannotBeWaitedForInMain(): void
+    #[Test]
+    public function aPromiseNobodySettlesCannotBeWaitedForInMain(): void
     {
         $promise = new Promise(loop: new LoopDriver());
 
@@ -87,7 +93,8 @@ final class PromiseOnTheLoopTest extends TestCase
         }
     }
 
-    public function testWaitingInsideALoopCallbackNeedsAFiber(): void
+    #[Test]
+    public function waitingInsideALoopCallbackNeedsAFiber(): void
     {
         $loop = new LoopDriver();
         $promise = new Promise(loop: $loop);
@@ -104,7 +111,8 @@ final class PromiseOnTheLoopTest extends TestCase
         self::assertSame([2002], $codes);
     }
 
-    public function testAThenableIsAdoptedAndOnlyItsFirstSettlementCounts(): void
+    #[Test]
+    public function aThenableIsAdoptedAndOnlyItsFirstSettlementCounts(): void
     {
         $thenable = new class {
             public function then(callable $onFulfilled, callable $onRejected): void
@@ -121,7 +129,8 @@ final class PromiseOnTheLoopTest extends TestCase
         self::assertSame('from thenable', $promise->wait());
     }
 
-    public function testAThenableThatRejectsRejectsThePromise(): void
+    #[Test]
+    public function aThenableThatRejectsRejectsThePromise(): void
     {
         $thenable = new class {
             public function then(callable $onFulfilled, callable $onRejected): void
@@ -138,7 +147,8 @@ final class PromiseOnTheLoopTest extends TestCase
         $promise->wait();
     }
 
-    public function testAThenableThatThrowsRejectsUnlessItSettledFirst(): void
+    #[Test]
+    public function aThenableThatThrowsRejectsUnlessItSettledFirst(): void
     {
         $throws = new class {
             public function then(): never
@@ -165,7 +175,8 @@ final class PromiseOnTheLoopTest extends TestCase
         $rejected->wait();
     }
 
-    public function testATimedPromiseFulfilsAfterItsDelay(): void
+    #[Test]
+    public function aTimedPromiseFulfilsAfterItsDelay(): void
     {
         $loop = new LoopDriver();
         $started = hrtime(true);
@@ -174,7 +185,8 @@ final class PromiseOnTheLoopTest extends TestCase
         self::assertGreaterThanOrEqual(0.015, (hrtime(true) - $started) / 1e9);
     }
 
-    public function testADeferredCallableSettlesWithItsResultOrFailure(): void
+    #[Test]
+    public function aDeferredCallableSettlesWithItsResultOrFailure(): void
     {
         $loop = new LoopDriver();
         $ran = [];
@@ -191,7 +203,8 @@ final class PromiseOnTheLoopTest extends TestCase
         $failure->wait();
     }
 
-    public function testAThenableFollowsAPromiseItResolvedWithAndIgnoresLaterCalls(): void
+    #[Test]
+    public function aThenableFollowsAPromiseItResolvedWithAndIgnoresLaterCalls(): void
     {
         /** @var Promise<string> $adopted */
         $adopted = new Promise();

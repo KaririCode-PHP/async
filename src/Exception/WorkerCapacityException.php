@@ -6,37 +6,53 @@ namespace KaririCode\Async\Exception;
 
 use KaririCode\Exception\RuntimeException;
 
+// ── Exception: WorkerCapacityException ───────────────────────────────
+// A worker already at its fiber limit (code 3030).
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * A FiberWorker already runs as many fibers as it may; the task was not
- * accepted. The same submission succeeds once a fiber finishes, and a
- * WorkerPool queues the task instead of throwing this.
+ * A task submitted to a FiberWorker that already runs its maximum of
+ * fibers: capacity the process lacks, not a quota of the caller, so the
+ * family is Runtime, as kariricode/contract sets for a full pool.
  *
- * ARFA 1.3: P5. Spec V4.3.3: final, a kariricode/contract Runtime failure,
- * built by a named constructor.
+ * One final class per failure (KaririCode Specification 4.8.1 §8.4,
+ * ADR-011): a kariricode/contract Runtime failure, code AS_3030
+ * (AsCode::WorkerAtCapacity). Its private constructor fixes the code; each
+ * named constructor states one rule.
  *
- * Preconditions: none.
+ * Preconditions: built only by its named constructors; a message states
+ * the rule and never repeats a value a client supplied (E-047).
  *
- * Thread-safety: an exception belongs to the call that threw it.
+ * Thread-safety: an exception, created per failure.
  *
  * Side effects: none.
  *
  * Example:
  *
- *     $worker = new FiberWorker('io', $loop, maxConcurrentFibers: 1);
- *     $worker->submit($first);
- *     $worker->submit($second);   // WorkerCapacityException 3030
+ *     $worker->submit($task);   // with every fiber busy: WorkerCapacityException AS_3030
  *
- * References: KaririCode Spec V4.3.3 §8.4; ADR-004 (Fiber-Based Worker
- * Pool); ADR-005.
+ * References: ADR-004; KaririCode Specification 4.8.1 §8.4; ADR-005,
+ * ADR-011.
  *
- * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
+ * @see https://github.com/KaririCode-PHP/exception
  *
  * @api
  */
-final class WorkerCapacityException extends RuntimeException
+final class WorkerCapacityException extends RuntimeException implements AsyncException
 {
+    /** The most fibers the worker runs at once. */
+    public private(set) int $maxConcurrentFibers = 0;
+
+    private function __construct(string $message)
+    {
+        parent::__construct(errorCode: AsCode::WorkerAtCapacity, message: $message);
+    }
+
     public static function atCapacity(int $maxConcurrentFibers): self
     {
-        return new self(AsCode::WorkerAtCapacity, sprintf('The worker already runs its maximum of %d fiber(s).', $maxConcurrentFibers));
+        $failure = new self('The worker already runs its maximum of ' . $maxConcurrentFibers . ' fiber(s).');
+        $failure->maxConcurrentFibers = $maxConcurrentFibers;
+
+        return $failure;
     }
 }

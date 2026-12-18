@@ -12,6 +12,7 @@ use KaririCode\Async\Exception\WorkerCapacityException;
 use KaririCode\Async\Exception\WorkerMisuseException;
 use KaririCode\EventLoop\Contract\EventLoop;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(FiberWorker::class)]
@@ -30,19 +31,22 @@ final class FiberWorkerTest extends TestCase
         });
     }
 
-    public function testGetId(): void
+    #[Test]
+    public function getId(): void
     {
         $worker = new FiberWorker('worker-0', $this->loop);
         $this->assertSame('worker-0', $worker->id);
     }
 
-    public function testInitialStatusIsIdle(): void
+    #[Test]
+    public function initialStatusIsIdle(): void
     {
         $worker = new FiberWorker('w', $this->loop);
         $this->assertSame(WorkerStatus::Idle, $worker->status);
     }
 
-    public function testSubmitExecutesAndReturnsResult(): void
+    #[Test]
+    public function submitExecutesAndReturnsResult(): void
     {
         $worker = new FiberWorker('w', $this->loop);
 
@@ -52,7 +56,8 @@ final class FiberWorkerTest extends TestCase
         $this->assertSame('hello', $promise->wait());
     }
 
-    public function testSubmitPropagatesException(): void
+    #[Test]
+    public function submitPropagatesException(): void
     {
         $worker = new FiberWorker('w', $this->loop);
 
@@ -61,7 +66,8 @@ final class FiberWorkerTest extends TestCase
         $this->assertSame(PromiseState::Rejected, $promise->state);
     }
 
-    public function testStopPreventsNewSubmissions(): void
+    #[Test]
+    public function stopPreventsNewSubmissions(): void
     {
         $worker = new FiberWorker('w', $this->loop);
         $worker->stop();
@@ -71,7 +77,8 @@ final class FiberWorkerTest extends TestCase
         $worker->submit(fn() => 'nope');
     }
 
-    public function testActiveFibersCountAfterCompletion(): void
+    #[Test]
+    public function activeFibersCountAfterCompletion(): void
     {
         $worker = new FiberWorker('w', $this->loop);
 
@@ -83,7 +90,8 @@ final class FiberWorkerTest extends TestCase
         $this->assertSame(WorkerStatus::Idle, $worker->status);
     }
 
-    public function testAConcurrencyBelowOneIsRefused(): void
+    #[Test]
+    public function aConcurrencyBelowOneIsRefused(): void
     {
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionCode(3002);
@@ -91,7 +99,8 @@ final class FiberWorkerTest extends TestCase
         new FiberWorker('w', $this->loop, 0);
     }
 
-    public function testTheWorkerIsIdleOnlyOnceItsLastFiberEnds(): void
+    #[Test]
+    public function theWorkerIsIdleOnlyOnceItsLastFiberEnds(): void
     {
         $worker = new FiberWorker('w', $this->loop);
         $parked = [];
@@ -112,7 +121,8 @@ final class FiberWorkerTest extends TestCase
         self::assertSame([0, WorkerStatus::Idle], [$worker->activeFibers, $worker->status]);
     }
 
-    public function testAWorkerStoppedWhileBusyStaysStopped(): void
+    #[Test]
+    public function aWorkerStoppedWhileBusyStaysStopped(): void
     {
         $worker = new FiberWorker('w', $this->loop);
         $parked = null;
@@ -128,7 +138,8 @@ final class FiberWorkerTest extends TestCase
         self::assertSame([0, WorkerStatus::Stopped], [$worker->activeFibers, $worker->status]);
     }
 
-    public function testSixteenFibersByDefault(): void
+    #[Test]
+    public function sixteenFibersByDefault(): void
     {
         $worker = new FiberWorker('w', $this->loop);
         $parked = [];
@@ -145,7 +156,8 @@ final class FiberWorkerTest extends TestCase
         $worker->submit(static fn(): null => null);
     }
 
-    public function testAFiberNothingCanResumeGivesItsSlotBackWhenDestroyed(): void
+    #[Test]
+    public function aFiberNothingCanResumeGivesItsSlotBackWhenDestroyed(): void
     {
         $worker = new FiberWorker('w', $this->loop, 1);
 

@@ -12,6 +12,7 @@ use KaririCode\Async\Core\Scheduler\CronScheduler;
 use KaririCode\Async\Core\Scheduler\TaskScheduler;
 use KaririCode\Async\Core\Worker\WorkerPool;
 use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\Async\Integration\ArfaAsyncProcessor;
 use KaririCode\Async\ValueObject\AsyncConfiguration;
 use KaririCode\Contract\Async\PromiseFactory as PromiseFactoryPort;
@@ -68,7 +69,7 @@ final class AsyncServiceProvider implements ServiceProvider
      *
      * @var array<string, callable(EventLoop): object>
      *
-     * @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored
+     * @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored; Psalm 6 reads a virtual hooked property as one the constructor must set (E-077)
      */
     public array $factories {
         get => [
@@ -130,7 +131,7 @@ final class AsyncServiceProvider implements ServiceProvider
         $scheduler = $container->get(TaskScheduler::class);
 
         if (!$scheduler instanceof TaskScheduler) {
-            throw InvalidConfigurationException::invalidValue('TaskScheduler binding', 'must resolve to a KaririCode\\Async\\Core\\Scheduler\\TaskScheduler');
+            throw InvalidSettingException::taskSchedulerBinding();
         }
 
         return $scheduler;
@@ -146,7 +147,7 @@ final class AsyncServiceProvider implements ServiceProvider
         $loop = $container->get(EventLoop::class);
 
         if (!$loop instanceof EventLoop) {
-            throw InvalidConfigurationException::invalidValue('EventLoop binding', 'must resolve to a KaririCode\\EventLoop\\Contract\\EventLoop');
+            throw InvalidSettingException::eventLoopBinding();
         }
 
         return $loop;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Core\Scheduler;
 
-use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidCronExpressionException;
 
 /**
  * A five-field cron expression — minute, hour, day of month, month, day of
@@ -59,7 +59,7 @@ final readonly class CronExpression
         $parts = preg_split('/\s+/', $expression, -1, \PREG_SPLIT_NO_EMPTY); // no empty field from spaces at either end
 
         if (!\is_array($parts) || \count($parts) !== 5) {
-            throw InvalidConfigurationException::invalidCronExpression($expression, 'it needs five fields: minute, hour, day of month, month, day of week');
+            throw InvalidCronExpressionException::fieldCount($expression);
         }
 
         $allowed = [];
@@ -122,7 +122,7 @@ final readonly class CronExpression
     private function segment(string $segment, string $name, int $min, int $max): array
     {
         if (preg_match('/\A(?:(\*)|(\d+)(?:-(\d+))?)(?:\/(\d+))?\z/', $segment, $match, \PREG_UNMATCHED_AS_NULL) !== 1) {
-            throw InvalidConfigurationException::invalidCronExpression($this->expression, sprintf('the %s field takes *, numbers, ranges a-b, steps /n and commas', $name));
+            throw InvalidCronExpressionException::fieldSyntax(expression: $this->expression, field: $name);
         }
 
         [, $star, $first, $last, $every] = $match;
@@ -136,7 +136,7 @@ final readonly class CronExpression
         };
 
         if ($from < $min || $to > $max || $from > $to || $step < 1) {
-            throw InvalidConfigurationException::invalidCronExpression($this->expression, sprintf('the %s field allows %d–%d, ranges that go up and steps of 1 or more', $name, $min, $max));
+            throw InvalidCronExpressionException::fieldRange(expression: $this->expression, field: $name, min: $min, max: $max);
         }
 
         $values = [];

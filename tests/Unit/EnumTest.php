@@ -8,6 +8,7 @@ use KaririCode\Async\Enum\PromiseState;
 use KaririCode\Async\Enum\TaskPriority;
 use KaririCode\Async\Enum\WorkerStatus;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(PromiseState::class)]
@@ -17,22 +18,26 @@ final class EnumTest extends TestCase
 {
     // ── PromiseState ──────────────────────────────────────────────
 
-    public function testPromiseStatePendingIsNotSettled(): void
+    #[Test]
+    public function promiseStatePendingIsNotSettled(): void
     {
         $this->assertFalse(PromiseState::Pending->isSettled());
     }
 
-    public function testPromiseStateFulfilledIsSettled(): void
+    #[Test]
+    public function promiseStateFulfilledIsSettled(): void
     {
         $this->assertTrue(PromiseState::Fulfilled->isSettled());
     }
 
-    public function testPromiseStateRejectedIsSettled(): void
+    #[Test]
+    public function promiseStateRejectedIsSettled(): void
     {
         $this->assertTrue(PromiseState::Rejected->isSettled());
     }
 
-    public function testPromiseStateValues(): void
+    #[Test]
+    public function promiseStateValues(): void
     {
         $this->assertSame('pending', PromiseState::Pending->value);
         $this->assertSame('fulfilled', PromiseState::Fulfilled->value);
@@ -41,7 +46,8 @@ final class EnumTest extends TestCase
 
     // ── TaskPriority ──────────────────────────────────────────────
 
-    public function testTaskPriorityOrdering(): void
+    #[Test]
+    public function taskPriorityOrdering(): void
     {
         // Lower int = higher priority
         $this->assertLessThan(TaskPriority::High->value, TaskPriority::Critical->value);
@@ -52,14 +58,16 @@ final class EnumTest extends TestCase
 
     // ── WorkerStatus ──────────────────────────────────────────────
 
-    public function testWorkerStatusIsActive(): void
+    #[Test]
+    public function workerStatusIsActive(): void
     {
         $this->assertTrue(WorkerStatus::Idle->isActive());
         $this->assertTrue(WorkerStatus::Running->isActive());
         $this->assertFalse(WorkerStatus::Stopped->isActive());
     }
 
-    public function testWorkerStatusValues(): void
+    #[Test]
+    public function workerStatusValues(): void
     {
         $this->assertSame('idle', WorkerStatus::Idle->value);
         $this->assertSame('running', WorkerStatus::Running->value);

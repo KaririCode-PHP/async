@@ -9,14 +9,15 @@ use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Core\PromiseAggregator;
 use KaririCode\Async\Enum\PromiseState;
 use KaririCode\Async\Exception\AggregateException;
-use KaririCode\Async\Exception\PromiseMisuseException;
+use KaririCode\Async\Exception\NothingToAwaitException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(PromiseAggregator::class)]
 #[CoversClass(AggregateException::class)]
-#[CoversClass(PromiseMisuseException::class)]
+#[CoversClass(NothingToAwaitException::class)]
 final class PromiseAggregatorTest extends TestCase
 {
     private PromiseAggregator $aggregator;
@@ -28,7 +29,8 @@ final class PromiseAggregatorTest extends TestCase
 
     // ── all ────────────────────────────────────────────────────────
 
-    public function testAllResolvesWithEmptyArray(): void
+    #[Test]
+    public function allResolvesWithEmptyArray(): void
     {
         /** @var list<Promise<int>> $none */
         $none = [];
@@ -36,7 +38,8 @@ final class PromiseAggregatorTest extends TestCase
         $this->assertSame([], $result);
     }
 
-    public function testAllResolvesWhenAllFulfill(): void
+    #[Test]
+    public function allResolvesWhenAllFulfill(): void
     {
         $promises = [
             Promise::resolved(1),
@@ -48,7 +51,8 @@ final class PromiseAggregatorTest extends TestCase
         $this->assertSame([1, 2, 3], $result);
     }
 
-    public function testAllRejectsOnFirstRejection(): void
+    #[Test]
+    public function allRejectsOnFirstRejection(): void
     {
         $promises = [
             Promise::resolved(1),
@@ -60,7 +64,8 @@ final class PromiseAggregatorTest extends TestCase
         $this->assertSame(PromiseState::Rejected, $promise->state);
     }
 
-    public function testAllPreservesKeys(): void
+    #[Test]
+    public function allPreservesKeys(): void
     {
         $promises = [
             'a' => Promise::resolved('alpha'),
@@ -73,7 +78,8 @@ final class PromiseAggregatorTest extends TestCase
 
     // ── race ───────────────────────────────────────────────────────
 
-    public function testRaceResolvesWithFirstFulfilled(): void
+    #[Test]
+    public function raceResolvesWithFirstFulfilled(): void
     {
         $promises = [
             Promise::resolved('first'),
@@ -84,7 +90,8 @@ final class PromiseAggregatorTest extends TestCase
         $this->assertSame('first', $result);
     }
 
-    public function testRaceRejectsWithFirstRejected(): void
+    #[Test]
+    public function raceRejectsWithFirstRejected(): void
     {
         $promises = [
             Promise::rejected(new \RuntimeException('fast fail')),
@@ -95,7 +102,8 @@ final class PromiseAggregatorTest extends TestCase
         $this->assertSame(PromiseState::Rejected, $promise->state);
     }
 
-    public function testRaceWithEmptyArrayNeverSettles(): void
+    #[Test]
+    public function raceWithEmptyArrayNeverSettles(): void
     {
         /** @var list<Promise<int>> $none */
         $none = [];
@@ -105,7 +113,8 @@ final class PromiseAggregatorTest extends TestCase
 
     // ── any ────────────────────────────────────────────────────────
 
-    public function testAnyResolvesWithFirstFulfillment(): void
+    #[Test]
+    public function anyResolvesWithFirstFulfillment(): void
     {
         $promises = [
             Promise::rejected(new \RuntimeException('r1')),
@@ -117,7 +126,8 @@ final class PromiseAggregatorTest extends TestCase
         $this->assertSame('success', $result);
     }
 
-    public function testAnyRejectsWithAggregateWhenAllReject(): void
+    #[Test]
+    public function anyRejectsWithAggregateWhenAllReject(): void
     {
         $promises = [
             Promise::rejected(new \RuntimeException('r1')),
@@ -138,7 +148,8 @@ final class PromiseAggregatorTest extends TestCase
         $this->assertCount(2, $reasons);
     }
 
-    public function testAnyWithEmptyArrayRejects(): void
+    #[Test]
+    public function anyWithEmptyArrayRejects(): void
     {
         /** @var list<Promise<int>> $none */
         $none = [];
@@ -148,13 +159,15 @@ final class PromiseAggregatorTest extends TestCase
 
     // ── allSettled ─────────────────────────────────────────────────
 
-    public function testAllSettledResolvesWithEmptyArray(): void
+    #[Test]
+    public function allSettledResolvesWithEmptyArray(): void
     {
         $result = $this->aggregator->allSettled([])->wait();
         $this->assertSame([], $result);
     }
 
-    public function testAllSettledCollectsBothOutcomes(): void
+    #[Test]
+    public function allSettledCollectsBothOutcomes(): void
     {
         $error = new \RuntimeException('err');
         $promises = [
@@ -170,7 +183,8 @@ final class PromiseAggregatorTest extends TestCase
         ], $results);
     }
 
-    public function testAllSettledNeverRejects(): void
+    #[Test]
+    public function allSettledNeverRejects(): void
     {
         $promises = [
             Promise::rejected(new \RuntimeException('a')),
@@ -183,7 +197,8 @@ final class PromiseAggregatorTest extends TestCase
         $this->assertSame(PromiseState::Fulfilled, $promise->state);
     }
 
-    public function testResultsKeepTheInputsKeysAndOrderWhateverOrderThePromisesSettleIn(): void
+    #[Test]
+    public function resultsKeepTheInputsKeysAndOrderWhateverOrderThePromisesSettleIn(): void
     {
         $loop = new LoopDriver();
         $aggregator = new PromiseAggregator($loop);
@@ -198,7 +213,8 @@ final class PromiseAggregatorTest extends TestCase
         self::assertSame(['user', 'orders', 7], array_keys($settled->wait()));
     }
 
-    public function testAnyReportsTheReasonsInInputOrder(): void
+    #[Test]
+    public function anyReportsTheReasonsInInputOrder(): void
     {
         $loop = new LoopDriver();
         $first = new Deferred($loop);
@@ -220,11 +236,10 @@ final class PromiseAggregatorTest extends TestCase
         }
     }
 
-    public function testAnyOfNothingIsMisuse(): void
+    #[Test]
+    public function anyOfNothingIsMisuse(): void
     {
-        $this->expectException(PromiseMisuseException::class);
-        $this->expectExceptionCode(3016);
-        $this->expectExceptionMessage('"PromiseAggregator::any()" needs at least one promise.');
+        $this->expectExceptionObject(NothingToAwaitException::forAny());
 
         /** @var list<Promise<int>> $none */
         $none = [];
@@ -241,7 +256,8 @@ final class PromiseAggregatorTest extends TestCase
         return $deferred;
     }
 
-    public function testOnceDecidedLaterSettlementsChangeNothing(): void
+    #[Test]
+    public function onceDecidedLaterSettlementsChangeNothing(): void
     {
         $loop = new LoopDriver();
         $aggregator = new PromiseAggregator($loop);
@@ -268,7 +284,8 @@ final class PromiseAggregatorTest extends TestCase
         }
     }
 
-    public function testARaceOrAnyWonByAFulfilmentIgnoresALateRejection(): void
+    #[Test]
+    public function aRaceOrAnyWonByAFulfilmentIgnoresALateRejection(): void
     {
         $loop = new LoopDriver();
         [$a, $b] = [new Deferred($loop), new Deferred($loop)];
@@ -282,7 +299,8 @@ final class PromiseAggregatorTest extends TestCase
         self::assertSame(['winner', 'winner'], [$race->wait(), $any->wait()]);
     }
 
-    public function testAGeneratorOfPromisesIsAcceptedWithItsKeys(): void
+    #[Test]
+    public function aGeneratorOfPromisesIsAcceptedWithItsKeys(): void
     {
         $promises = (static function (): \Generator {
             yield 'a' => Promise::resolved(1);

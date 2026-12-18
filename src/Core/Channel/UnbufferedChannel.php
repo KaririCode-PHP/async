@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace KaririCode\Async\Core\Channel;
 
 use KaririCode\Async\Contract\Channel;
-use KaririCode\Async\Exception\ChannelMisuseException;
+use KaririCode\Async\Exception\ChannelClosedException;
+use KaririCode\Async\Exception\NullSentException;
+use KaririCode\Async\Exception\OutsideFiberException;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
@@ -79,13 +81,13 @@ final class UnbufferedChannel implements Channel
         }
 
         if ($this->closed) {
-            throw ChannelMisuseException::closed();
+            throw ChannelClosedException::onSend();
         }
 
         $fiber = \Fiber::getCurrent();
 
         if ($fiber === null) {
-            throw ChannelMisuseException::outsideFiber('UnbufferedChannel::send()');
+            throw OutsideFiberException::wouldWait('UnbufferedChannel::send()');
         }
 
         $this->senders->enqueue([
@@ -96,7 +98,7 @@ final class UnbufferedChannel implements Channel
         ]);
 
         if (\Fiber::suspend() !== true) {
-            throw ChannelMisuseException::closed(); // closed while waiting; the value was not taken
+            throw ChannelClosedException::whileSending(); // the value was not taken
         }
     }
 
@@ -114,14 +116,14 @@ final class UnbufferedChannel implements Channel
         $fiber = \Fiber::getCurrent();
 
         if ($fiber === null) {
-            throw ChannelMisuseException::outsideFiber('UnbufferedChannel::receive()');
+            throw OutsideFiberException::wouldWait('UnbufferedChannel::receive()');
         }
 
         $this->receivers->enqueue(static function (mixed $value) use ($fiber): void {
             $fiber->resume($value);
         });
 
-        /** @var TValue|null */
+        /** @var TValue|null the analysers cannot follow a value through Fiber::suspend(): resume() hands over a TValue, or null at close() (E-077). */
         return \Fiber::suspend();
     }
 
@@ -129,7 +131,7 @@ final class UnbufferedChannel implements Channel
     public function trySend(mixed $value): bool
     {
         if ($value === null) {
-            throw ChannelMisuseException::nullSent();
+            throw NullSentException::reservedForClose();
         }
 
         if ($this->closed || $this->receivers->isEmpty()) {

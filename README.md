@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%202-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
+[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
 Promises, generator coroutines, channels, fiber workers and schedulers, on kariricode/eventloop.
 
@@ -25,6 +26,7 @@ waits, they do not run in parallel.
 - [Service provider](#service-provider)
 - [Limits](#limits)
 - [Errors](#errors)
+- [Upgrading from 5.x](#upgrading-from-5x)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
 - [Development](#development)
@@ -293,34 +295,68 @@ as the `Scheduler` contract), `CronScheduler`, `ArfaAsyncProcessor` and
 
 ## Errors
 
-Every exception implements one family of kariricode/contract:
-`Configuration` for a misuse that a retry cannot fix, `Runtime` for a
-condition that may pass. Codes are in block 3000–3049 (prefix AS, ADR-005),
-and messages start with `[AS_<code>]`.
+Every exception implements `AsyncException` and one family of
+kariricode/contract: `Configuration` for a misuse that a retry cannot fix,
+`Runtime` for a condition that may pass. Each code of block 3000–3049
+(prefix AS, [ADR-005](docs/adr/ADR-005-exceptions-and-the-as-block.md)) has
+its own final class, built only by its named constructors, one per rule
+([ADR-011](docs/adr/ADR-011-one-class-per-failure.md)); messages start with
+`[AS_<code>]`. The interfaces `InvalidConfigurationException`,
+`PromiseMisuseException` and `ChannelMisuseException` take the failures of
+their codes. What varies is typed data on the failure: `$setting`,
+`$capacity`, `$expression` and `$field`, `$operation`,
+`$maxConcurrentFibers`, `$reasons`.
 
-| Code | Exception | When |
-|---|---|---|
-| 3002 | `InvalidConfigurationException` | a count, interval or timeout out of range |
-| 3012 | `PromiseMisuseException` | a promise resolved with itself |
-| 3014 | `AggregateException` (Runtime) | every promise of `any()` rejected |
-| 3015 | `PromiseMisuseException` | `wait()` on a pending promise without a loop |
-| 3016 | `PromiseMisuseException` | `any([])` |
-| 3020 | `ChannelMisuseException` | sending on a closed channel |
-| 3021 | `ChannelMisuseException` | a full buffer outside a fiber |
-| 3022 | `ChannelMisuseException` | null sent |
-| 3023 | `ChannelMisuseException` | an operation that would wait, outside a fiber |
-| 3024 | `InvalidConfigurationException` | a buffer capacity below 1 |
-| 3030 | `WorkerCapacityException` (Runtime) | a worker at its fiber limit |
-| 3032 | `WorkerMisuseException` | a stopped worker or pool |
-| 3040 | `InvalidConfigurationException` | an invalid cron expression |
+| Code | Exception | Interface | Family | Named constructors | When |
+|---|---|---|---|---|---|
+| 3002 | `InvalidSettingException` | `InvalidConfigurationException` | Configuration | `belowOne()`, `notPositiveSeconds()`, `pollInterval()`, `taskSchedulerBinding()`, `eventLoopBinding()` | a count, interval or timeout out of range, or a container binding of another type |
+| 3012 | `ResolvedWithItselfException` | `PromiseMisuseException` | Configuration | `sameObject()` | a promise resolved with itself |
+| 3014 | `AggregateException` | — | Runtime | `allRejected()` | every promise of `any()` rejected |
+| 3015 | `WaitWithoutLoopException` | `PromiseMisuseException` | Configuration | `pending()` | `wait()` on a pending promise without a loop |
+| 3016 | `NothingToAwaitException` | `PromiseMisuseException` | Configuration | `forAny()` | `any([])` |
+| 3020 | `ChannelClosedException` | `ChannelMisuseException` | Configuration | `onSend()`, `whileSending()`, `onSubscribe()` | a send on a closed channel, a sender waiting when it closed, a subscriber to a closed broadcast channel |
+| 3021 | `ChannelFullException` | `ChannelMisuseException` | Configuration | `withoutFiber()` | a full buffer outside a fiber |
+| 3022 | `NullSentException` | `ChannelMisuseException` | Configuration | `reservedForClose()` | null sent |
+| 3023 | `OutsideFiberException` | `ChannelMisuseException` | Configuration | `wouldWait()` | an operation that would wait, outside a fiber |
+| 3024 | `InvalidCapacityException` | `InvalidConfigurationException` | Configuration | `belowOne()` | a buffer capacity below 1 |
+| 3030 | `WorkerCapacityException` | — | Runtime | `atCapacity()` | a worker at its fiber limit |
+| 3032 | `WorkerMisuseException` | — | Configuration | `stopped()` | a stopped worker or pool |
+| 3040 | `InvalidCronExpressionException` | `InvalidConfigurationException` | Configuration | `fieldCount()`, `fieldSyntax()`, `fieldRange()` | a cron expression without five fields, or a field outside its syntax or range |
+
+## Upgrading from 5.x
+
+6.0.0 gives each failure its own final class (ADR-011) and moves to
+kariricode/eventloop 6.0. The codes and the families keep their values.
+
+| 5.x | 6.0 |
+|---|---|
+| `InvalidConfigurationException::invalidValue($field, $rule)` | `InvalidSettingException::belowOne($setting)`, `notPositiveSeconds($setting)`, `pollInterval()`, `taskSchedulerBinding()`, `eventLoopBinding()` |
+| `InvalidConfigurationException::invalidCapacity($capacity)` | `InvalidCapacityException::belowOne($capacity)` |
+| `InvalidConfigurationException::invalidCronExpression($expression, $reason)` | `InvalidCronExpressionException::fieldCount()`, `fieldSyntax()`, `fieldRange()` |
+| `PromiseMisuseException::resolvedWithItself()` | `ResolvedWithItselfException::sameObject()` |
+| `PromiseMisuseException::waitWithoutLoop()` | `WaitWithoutLoopException::pending()` |
+| `PromiseMisuseException::nothingToAwait($method)` | `NothingToAwaitException::forAny()` |
+| `ChannelMisuseException::closed()` | `ChannelClosedException::onSend()`, `whileSending()`, `onSubscribe()` |
+| `ChannelMisuseException::full($capacity)` | `ChannelFullException::withoutFiber($capacity)` |
+| `ChannelMisuseException::nullSent()` | `NullSentException::reservedForClose()` |
+| `ChannelMisuseException::outsideFiber($operation)` | `OutsideFiberException::wouldWait($operation)` |
+
+- `InvalidConfigurationException`, `PromiseMisuseException` and
+  `ChannelMisuseException` are interfaces now, so a `catch` of them keeps
+  working; `AsyncException` takes every failure of the package.
+- A subscriber to a closed broadcast channel and a sender that waited when
+  its channel closed get messages of their own; a capacity below 1 is no
+  longer repeated in the message (E-047), it is in `$capacity`.
+- `WorkerCapacityException`, `WorkerMisuseException` and
+  `AggregateException` keep their names and named constructors.
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 2 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 2 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.6.0 |
+| KaririCode Specification | 4.8.1 |
 | ARFA | 1.3, level 2 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | AS 3000–3049 |
@@ -330,11 +366,11 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 36 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 1 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 49 public types tagged `@api` are covered: within 6.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8 §32.3). The 1 type tagged `@internal` is implementation: other packages do not use it, and it may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
-The quality gates run through KaririCode Devkit (`kcode` 1.8.0), with
+The quality gates run through KaririCode Devkit (`kcode` 1.9.0), with
 the configs committed at the root; the package has no `require-dev`,
 Docker or Makefile.
 
@@ -350,6 +386,7 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 
 - [SPEC-001](docs/spec/SPEC-001-async-component.md): the normative behaviour.
 - [ADRs](docs/adr/): the decisions behind it.
+- [QD-V480-COMPLIANCE: kariricode/async](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/async](docs/quality/QD-V460-COMPLIANCE.md)
 - [Quality report](docs/quality/QD-V433-COMPLIANCE.md): the gates and their numbers.
 - [CHANGELOG](CHANGELOG.md), [SECURITY](SECURITY.md), [CONTRIBUTING](CONTRIBUTING.md).

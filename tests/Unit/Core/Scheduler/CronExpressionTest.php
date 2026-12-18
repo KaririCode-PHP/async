@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace KaririCode\Async\Tests\Unit\Core\Scheduler;
 
 use KaririCode\Async\Core\Scheduler\CronExpression;
-use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidCronExpressionException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CronExpression::class)]
-#[CoversClass(InvalidConfigurationException::class)]
+#[CoversClass(InvalidCronExpressionException::class)]
 final class CronExpressionTest extends TestCase
 {
     /** @return iterable<string, array{string, string, bool}> */
@@ -49,7 +50,8 @@ final class CronExpressionTest extends TestCase
     }
 
     #[DataProvider('moments')]
-    public function testMatching(string $expression, string $moment, bool $expected): void
+    #[Test]
+    public function anExpressionMatchesTheMomentsItsFieldsAllow(string $expression, string $moment, bool $expected): void
     {
         $cron = new CronExpression($expression);
 
@@ -57,7 +59,8 @@ final class CronExpressionTest extends TestCase
         self::assertSame($expression, $cron->expression);
     }
 
-    public function testAMomentIsReadInItsOwnTimeZone(): void
+    #[Test]
+    public function aMomentIsReadInItsOwnTimeZone(): void
     {
         $cron = new CronExpression('0 9 * * *');
 
@@ -65,41 +68,44 @@ final class CronExpressionTest extends TestCase
         self::assertFalse($cron->matches(new \DateTimeImmutable('2026-11-27 09:00', new \DateTimeZone('America/Fortaleza'))->setTimezone(new \DateTimeZone('UTC'))));
     }
 
-    /** @return iterable<string, array{string, string}> */
+    /** @return iterable<string, array{string, string, string}> */
     public static function invalidExpressions(): iterable
     {
-        yield 'one word' => ['invalid', 'five fields'];
-        yield 'three fields' => ['* * *', 'five fields'];
-        yield 'six fields' => ['* * * * * *', 'five fields'];
-        yield 'empty' => ['', 'five fields'];
-        yield 'a minute of 60' => ['60 * * * *', 'minute field allows 0–59'];
-        yield 'an hour of 24' => ['0 24 * * *', 'hour field allows 0–23'];
-        yield 'a day of month of 0' => ['0 0 0 * *', 'day of month field allows 1–31'];
-        yield 'a month of 13' => ['0 0 * 13 *', 'month field allows 1–12'];
-        yield 'a day of week of 8' => ['0 0 * * 8', 'day of week field allows 0–7'];
-        yield 'a range that goes down' => ['10-5 * * * *', 'ranges that go up'];
-        yield 'a step of 0' => ['*/0 * * * *', 'steps of 1 or more'];
-        yield 'a name' => ['0 0 * * MON', 'day of week field takes'];
-        yield 'an empty list element' => ['1,,2 * * * *', 'minute field takes'];
-        yield 'a negative number' => ['-1 * * * *', 'minute field takes'];
-        yield 'a step of a step' => ['*/5/2 * * * *', 'minute field takes'];
-        yield 'a question mark' => ['0 0 ? * *', 'day of month field takes'];
+        yield 'one word' => ['invalid', '', 'needs five fields'];
+        yield 'three fields' => ['* * *', '', 'needs five fields'];
+        yield 'six fields' => ['* * * * * *', '', 'needs five fields'];
+        yield 'empty' => ['', '', 'needs five fields'];
+        yield 'a minute of 60' => ['60 * * * *', 'minute', 'allows 0–59'];
+        yield 'an hour of 24' => ['0 24 * * *', 'hour', 'allows 0–23'];
+        yield 'a day of month of 0' => ['0 0 0 * *', 'day of month', 'allows 1–31'];
+        yield 'a month of 13' => ['0 0 * 13 *', 'month', 'allows 1–12'];
+        yield 'a day of week of 8' => ['0 0 * * 8', 'day of week', 'allows 0–7'];
+        yield 'a range that goes down' => ['10-5 * * * *', 'minute', 'ranges that go up'];
+        yield 'a step of 0' => ['*/0 * * * *', 'minute', 'steps of 1 or more'];
+        yield 'a name' => ['0 0 * * MON', 'day of week', 'takes *, numbers'];
+        yield 'an empty list element' => ['1,,2 * * * *', 'minute', 'takes *, numbers'];
+        yield 'a negative number' => ['-1 * * * *', 'minute', 'takes *, numbers'];
+        yield 'a step of a step' => ['*/5/2 * * * *', 'minute', 'takes *, numbers'];
+        yield 'a question mark' => ['0 0 ? * *', 'day of month', 'takes *, numbers'];
     }
 
     #[DataProvider('invalidExpressions')]
-    public function testAnInvalidExpressionIsRefusedWithTheFieldNamed(string $expression, string $reason): void
+    #[Test]
+    public function anInvalidExpressionIsRefusedWithTheFieldNamed(string $expression, string $field, string $rule): void
     {
         try {
             new CronExpression($expression);
             self::fail('refused');
-        } catch (InvalidConfigurationException $e) {
+        } catch (InvalidCronExpressionException $e) {
             self::assertSame(3040, $e->getCode());
-            self::assertStringContainsString($reason, $e->getMessage());
-            self::assertStringStartsWith('[AS_3040] Invalid cron expression ', $e->getMessage());
+            self::assertSame([$expression, $field], [$e->expression, $e->field]);
+            self::assertStringContainsString($rule, $e->getMessage());
+            self::assertStringStartsWith($field === '' ? '[AS_3040] The cron expression ' : "[AS_3040] The {$field} field of the cron expression ", $e->getMessage());
         }
     }
 
-    public function testSevenIsSundayWhateverTheOtherFields(): void
+    #[Test]
+    public function sevenIsSundayWhateverTheOtherFields(): void
     {
         $januarySundays = new CronExpression('0 0 * 1 7'); // July (7) is not among the months
         $utc = new \DateTimeZone('UTC');

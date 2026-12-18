@@ -58,12 +58,11 @@ final class ChannelIterator implements \IteratorAggregate
         while (true) {
             $value = $this->channel->receive();
 
-            // null + closed = done
-            if ($value === null && $this->channel->isClosed()) {
+            // null only signals closure: a channel takes no null (ADR-003)
+            if ($value === null) {
                 return;
             }
 
-            /** @var TValue $value null only signals closure (ADR-003) */
             yield $value; // keyed 0, 1, 2… by the generator
         }
     }

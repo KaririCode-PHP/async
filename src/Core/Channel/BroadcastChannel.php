@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Core\Channel;
 
-use KaririCode\Async\Exception\ChannelMisuseException;
+use KaririCode\Async\Exception\ChannelClosedException;
+use KaririCode\Async\Exception\NullSentException;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
@@ -61,10 +62,10 @@ final class BroadcastChannel
     public function subscribe(): BufferedChannel
     {
         if ($this->closed) {
-            throw ChannelMisuseException::closed();
+            throw ChannelClosedException::onSubscribe();
         }
 
-        /** @var BufferedChannel<TValue> $channel */
+        /** @var BufferedChannel<TValue> $channel PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $channel = new BufferedChannel($this->loop, $this->subscriberBufferCapacity);
         $this->subscribers[spl_object_id($channel)] = $channel;
 
@@ -100,11 +101,11 @@ final class BroadcastChannel
     public function send(mixed $value): int
     {
         if ($value === null) {
-            throw ChannelMisuseException::nullSent(); // before any subscriber gets it
+            throw NullSentException::reservedForClose(); // before any subscriber gets it
         }
 
         if ($this->closed) {
-            throw ChannelMisuseException::closed();
+            throw ChannelClosedException::onSend();
         }
 
         $delivered = 0;
@@ -140,7 +141,7 @@ final class BroadcastChannel
         return $this->closed;
     }
 
-    /** @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored */
+    /** @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored; Psalm 6 reads a virtual hooked property as one the constructor must set (E-077) */
     public int $subscriberCount {
         get => \count($this->subscribers);
     }

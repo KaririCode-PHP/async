@@ -56,7 +56,7 @@ final class CacheIntegration
      */
     public function getAsync(string $key, mixed $default = null): PromiseContract
     {
-        /** @var Deferred<TValue|null> $deferred */
+        /** @var Deferred<TValue|null> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
 
         $this->loop->defer(function () use ($key, $default, $deferred): void {
@@ -75,7 +75,7 @@ final class CacheIntegration
      */
     public function storeAsync(string $key, mixed $value, ?int $ttl = null): PromiseContract
     {
-        /** @var Deferred<bool> $deferred */
+        /** @var Deferred<bool> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
 
         $this->loop->defer(function () use ($key, $value, $ttl, $deferred): void {
@@ -94,7 +94,7 @@ final class CacheIntegration
      */
     public function deleteAsync(string $key): PromiseContract
     {
-        /** @var Deferred<bool> $deferred */
+        /** @var Deferred<bool> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
 
         $this->loop->defer(function () use ($key, $deferred): void {
@@ -119,7 +119,7 @@ final class CacheIntegration
      */
     public function remember(string $key, callable $compute, ?int $ttl = null): PromiseContract
     {
-        /** @var Deferred<TValue> $deferred */
+        /** @var Deferred<TValue> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
 
         $this->loop->defer(function () use ($key, $compute, $ttl, $deferred): void {
