@@ -68,7 +68,10 @@
                 "level": 1
             },
             "spec": "4.8.1",
-            "error-code-range": "AS 3000–3049"
+            "error-code-range": "AS 3000–3049",
+            "providers": [
+                "KaririCode\\Async\\Provider\\AsyncServiceProvider"
+            ]
         },
         "branch-alias": {
             "dev-main": "6.x-dev"

@@ -286,6 +286,13 @@ The provider binds `PromiseAggregator`, `WorkerPool`, `TaskScheduler` (also
 as the `Scheduler` contract), `CronScheduler`, `ArfaAsyncProcessor` and
 `BroadcastChannel` as singletons on the container's loop.
 
+kariricode/framework 6.1 boots `AsyncServiceProvider` without being told: the
+package declares it under `extra.kariricode.providers` of its
+composer.json, and `PackageManifest` reads it from the installed
+packages. An application that needs another configuration passes its own
+instance to `PackageManifest::providers()`, which takes the place of the
+declared one.
+
 ## Limits
 
 - Everything runs on one thread and one loop: tasks interleave only where a fiber suspends, not in parallel: CPU-bound work blocks every other task.
