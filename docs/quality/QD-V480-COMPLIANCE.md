@@ -22,7 +22,7 @@ tools locked in `devkit.lock`. The component version is 6.1.0, released from thi
 | Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 50 file(s) in 41 ms, 0 finding(s), 0 accepted by the baseline | pass |
 | Instruction counts | `kcode perf:cachegrind` | the declared benchmarks against their baseline | none declared: the README states no performance number, and the component is not on the request path: an application runs promises, channels and workers in a worker process, or for the concurrent work of some requests, not for every request it serves (E-078) | not applicable |
 | Unit tests | `composer test` | every suite passes; failOn* set | 855 tests, 3810 assertions | pass |
-| Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 99%, mutation code coverage 100%, 6 escaped | pass |
+| Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 99%, mutation code coverage 100%, 6 escaped (equivalent, below) | pass |
 | Security | `composer security` | no advisory; secret scan clean | no advisory, secret-scan: 0 finding(s) | pass |
 | Specification | `kcode spec:check` | 0 failed | passed (7 passed, 1 warning(s), 0 failed, 0 incomplete) | pass |
 | Examples (§17.3) | `kcode docs:examples:run` | 0 failed | 8 examples: 6 passed, 0 failed, 2 illustrative not run. | pass |
