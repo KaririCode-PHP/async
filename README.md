@@ -377,9 +377,13 @@ The 49 public types tagged `@api` are covered: within 6.x, a release does not re
 
 ## Development
 
-The quality gates run through KaririCode Devkit (`kcode` 1.9.0), with
+The quality gates run through [admitted KaririCode DevKit 1.14.0](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.14.0)
+(`kcode`), with
 the configs committed at the root; the package has no `require-dev`,
-Docker or Makefile.
+Docker or Makefile. Verify the signed tag, release provenance, SHA-256 and
+attestation before installation. It embeds Specification 4.10.1 and the
+first-party E-099 cognitive rule at the same ceiling; the historic component
+declaration remains unchanged pending independent admission.
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock

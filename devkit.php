@@ -18,7 +18,6 @@ return [
         'psalm' => '6.19.1',
         'php-cs-fixer' => '3.95.27',
         'infection/infection' => '0.35.5',
-        'tomasvotruba/cognitive-complexity' => '1.2.0',
         'giorgiosironi/eris' => '1.2.1',
         'psr/simple-cache' => '3.0.0',
         'psr/event-dispatcher' => '1.0.0',

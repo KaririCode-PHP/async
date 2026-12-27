@@ -4,6 +4,16 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Adopt admitted KaririCode DevKit 1.14.0 and its first-party cognitive
+  complexity rule (Specification 4.10.1, E-099), retaining the method ceiling
+  of 15, Eris and the locked optional-integration PSR interfaces.
+- Verify both CI installers against their pinned signed tag, source commit,
+  PHAR digest and attestation.
+
 ## [6.1.0] - 2026-12-18
 
 ### Added
