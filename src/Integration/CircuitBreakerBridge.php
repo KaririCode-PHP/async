@@ -28,7 +28,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * Preconditions: timeouts are finite and above 0 (3002), checked before a
  * permit is taken, so a refused call never leaves a permit unsettled. A
  * timeout rejects with kariricode/async-primitives' TimeoutException; the
- * operation itself is not interrupted.
+ * operation itself is not interrupted. An operation that blocks the loop
+ * cannot time out: its result is recorded as a success when it returns.
  *
  * Thread-safety: one loop, one thread; outcomes arriving after the timeout
  * are dropped, never recorded twice.

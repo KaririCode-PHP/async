@@ -15,7 +15,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
 use Psr\Clock\ClockInterface;
 
 /**
- * The Scheduler of this package. schedule() queues a task for the next
+ * Runs work later on the loop: on the next tick by priority, after a delay
+ * or at an interval. schedule() queues a task for the next
  * tick and resolves its promise with the result; delay() and every() run
  * tasks on loop timers and return a descriptor to cancel them.
  *
@@ -24,8 +25,8 @@ use Psr\Clock\ClockInterface;
  * Tasks queued before a tick runs execute by priority, first-in first-out
  * within a priority, and a task scheduled while a batch runs waits for the
  * next batch. delay() and every() tasks have no promise: their failures go
- * to onError, or to the loop's error handler; a failing every() task keeps
- * its schedule.
+ * to onError, or to the loop's error handler, and a failing every() task then
+ * keeps its schedule; with neither, run() rethrows and the task is not run again.
  *
  * Thread-safety: one scheduler per loop.
  *

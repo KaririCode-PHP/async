@@ -288,8 +288,9 @@ none starves. Each batch takes one deferred callback.
 `delay()` and `every()` tasks have no promise. Their failures go to the
 `onError` callback given to the constructor, with the task's descriptor,
 or are rethrown to the loop, which hands them to its error handler
-(`EventLoop::handleErrorsWith()`) or rethrows them from `run()`. A failing
-`every()` task keeps its schedule.
+(`EventLoop::handleErrorsWith()`) or rethrows them from `run()`. With either
+handler, a failing `every()` task keeps its schedule; after `run()` rethrows,
+the task does not run again.
 
 `$pendingCount` counts the tasks queued, delayed or recurring that have not
 started; a recurring task counts until it is cancelled. Descriptor ids are

@@ -13,7 +13,8 @@ use KaririCode\Contract\Async\Promise as PromisePort;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * The Promises/A+ implementation of this package. Settling follows the
+ * Stands for a result that arrives later, so code can chain what comes next
+ * or wait for it. It implements Promises/A+: settling follows the
  * resolution procedure (§2.3): resolving with itself rejects with
  * PromiseMisuseException (3012), another promise or a thenable is adopted,
  * any other value fulfils. Handlers run in deferred callbacks (§2.2.4), so

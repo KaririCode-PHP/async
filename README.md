@@ -63,7 +63,7 @@ loop runs the others.
 | send each update to every subscriber | a broadcast channel | [Channels](#channels) |
 | run many tasks with a limit, urgent ones first | `WorkerPool` | [Workers](#workers) |
 | run a task later, repeatedly or on a cron expression | `TaskScheduler` and `CronScheduler` | [Scheduling](#scheduling) |
-| protect an operation with a time limit and a circuit breaker | `CircuitBreakerBridge` | [Integrations](#integrations) |
+| give up on a slow asynchronous operation, and stop calling a service that keeps failing | `CircuitBreakerBridge` | [Integrations](#integrations) |
 
 **Boundaries.** The library coordinates operations; it has no HTTP, database or
 file client. An operation gives way to the others only if its client uses the
@@ -107,7 +107,7 @@ Retry delays, timeouts and metrics collectors are in
   [Integrations](#integrations)
 - **Circuit breaker.** A synchronous or promise-returning operation runs under a
   breaker of `kariricode/contract`, such as the one of
-  `kariricode/circuit-breaker`, with a time limit.
+  `kariricode/circuit-breaker`. One that returns a promise also has a time limit.
   [Integrations](#integrations)
 - **Pipelines.** Run a list of steps one after the other, or give all of them the
   same input and collect the results. [Integrations](#integrations)
@@ -307,8 +307,9 @@ $loop->run();
 `schedule()` returns a promise. `delay()` and `every()` return a
 `TaskDescriptor` for `cancel()`; their tasks have no promise, so failures
 go to `onError` or, without it, to the loop's error handler
-(`$loop->handleErrorsWith()`), and without one `run()` rethrows them. A
-failing `every()` task keeps its schedule.
+(`$loop->handleErrorsWith()`), and without one `run()` rethrows them. With
+either handler, a failing `every()` task keeps its schedule; when `run()`
+rethrows, the task does not run again.
 
 `CronScheduler` runs tasks on five-field cron expressions, read in UTC:
 
@@ -389,7 +390,7 @@ declared one.
 ## Limits
 
 - Everything runs on one thread and one loop: tasks interleave only where a fiber suspends, not in parallel: CPU-bound work blocks every other task.
-- A promise cannot be cancelled. When the time limit of `CircuitBreakerBridge` passes, its promise rejects and the operation goes on ([SPEC-001](docs/spec/SPEC-001-async-component.md)).
+- A promise cannot be cancelled. When the time limit of `CircuitBreakerBridge` passes, its promise rejects and the operation goes on. The limit does not apply to an operation that blocks: it ends late and counts as a success ([SPEC-001](docs/spec/SPEC-001-async-component.md)).
 - A rejection that nobody handles is dropped without a report: add `catch()` to a promise whose failure matters ([ADR-001](docs/adr/ADR-001-independent-promise.md)).
 - The backlog of a `WorkerPool` has no size limit, and its tasks are lost with the process.
 - `CronScheduler` does not run a minute that it missed, and every process that starts one runs the tasks ([ADR-007](docs/adr/ADR-007-cron-expressions.md)).

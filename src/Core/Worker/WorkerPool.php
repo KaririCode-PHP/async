@@ -13,7 +13,8 @@ use KaririCode\AsyncPrimitives\Contract\MetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * A fixed set of FiberWorkers: each task goes to the worker with the fewest
+ * Limits how many tasks are in flight and runs the urgent ones first. It is a
+ * fixed set of FiberWorkers: each task goes to the worker with the fewest
  * fibers in flight, and when every worker is full it waits in a backlog,
  * by priority and then in submission order, until a slot frees up.
  *
