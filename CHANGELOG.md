@@ -27,6 +27,11 @@ follows [Semantic Versioning](https://semver.org/).
   `CircuitBreakerBridge` pending in the same way. The outcome now arrives in
   both cases, and the exception goes to the loop's error handler, or out of
   `run()` when there is none.
+- `CircuitBreakerBridge` took a promise of another library for a result: it
+  recorded a success at once, also when the operation failed later, and its
+  time limit did not apply. `CacheIntegration::remember()` tried to store the
+  promise that its function returned. Both now wait for any object with a
+  `then()` method.
 
 ### Changed
 

@@ -6,6 +6,7 @@ namespace KaririCode\Async\Integration;
 
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Core\Deferred;
+use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\AsyncPrimitives\Exception\TimeoutException;
 use KaririCode\Contract\Resilience\CallNotPermittedException;
@@ -15,7 +16,7 @@ use KaririCode\EventLoop\Contract\EventLoop;
 /**
  * Runs operations, synchronous or returning a promise, under a circuit
  * breaker of kariricode/contract: the asynchronous consumer of
- * ManualCircuitBreaker.
+ * ManualCircuitBreaker. Any object with a then() method counts as a promise.
  *
  * The breaker cannot wrap an asynchronous call, so the bridge follows the
  * permit protocol: acquire before the operation starts, then settle the
@@ -139,9 +140,10 @@ final class CircuitBreakerBridge
                 return;
             }
 
-            if ($result instanceof PromiseContract) {
-                // The outcome is the promise's, not the act of returning it
-                $result->then($succeed, $fail);
+            if (\is_object($result) && method_exists($result, 'then')) {
+                // The outcome is the promise's, not the act of returning it; one of another library is adopted
+                $promise = $result instanceof PromiseContract ? $result : Promise::resolved($result, $this->loop);
+                $promise->then($succeed, $fail);
 
                 return;
             }

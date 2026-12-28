@@ -344,7 +344,9 @@ combines them as `all()` does. `wrapStep($step)` runs one step.
 
 `getAsync()`, `storeAsync()`, `deleteAsync()` and `remember()` over a
 `Psr\SimpleCache\CacheInterface`. `remember()` computes and stores the value
-only on a miss.
+only on a miss. When the computation returns a promise or a thenable (§3.2),
+the value it fulfils with is stored, and nothing when it rejects; until it
+settles, the key is missing for other calls.
 
 ### 9.3 EventDispatchBridge
 
@@ -362,13 +364,13 @@ Runs an operation, synchronous or returning a promise, under a
 2. `acquirePermit()`; a refusal rejects with the breaker's
    `CallNotPermittedException`, and the operation does not run.
 3. The operation runs on the next tick. Its value, or the fulfilment of the
-   promise it returns, records a success; a throw or a rejection records a
-   failure; the timeout firing first records a failure and rejects with
-   kariricode/async-primitives' `TimeoutException`. The permit is settled
-   exactly once; an outcome after the timeout is dropped, and an operation
-   whose turn comes after the timeout does not run. A breaker that throws as
-   it records MUST NOT keep the outcome from the promise: its exception goes
-   to the loop, as in §8.1 without `onError`.
+   promise or thenable (§3.2) it returns, records a success; a throw or a
+   rejection records a failure; the timeout firing first records a failure
+   and rejects with kariricode/async-primitives' `TimeoutException`. The
+   permit is settled exactly once; an outcome after the timeout is dropped,
+   and an operation whose turn comes after the timeout does not run. A
+   breaker that throws as it records MUST NOT keep the outcome from the
+   promise: its exception goes to the loop, as in §8.1 without `onError`.
 
 `isOpen()` is advisory: admission is the permit's.
 

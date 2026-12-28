@@ -8,6 +8,7 @@ use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Integration\CircuitBreakerBridge;
+use KaririCode\Async\Tests\Fixture\ForeignPromise;
 use KaririCode\Async\Tests\Fixture\RecordingCircuitBreaker;
 use KaririCode\AsyncPrimitives\Exception\TimeoutException;
 use KaririCode\Contract\Resilience\CallNotPermittedException;
@@ -64,6 +65,31 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertSame(['acquired', 'success'], $breaker->events);
     }
 
+    #[Test]
+    public function theOutcomeOfAPromiseOfAnotherLibraryIsRecordedWhenItSettles(): void
+    {
+        [$loop, $breaker, $bridge] = $this->bridge();
+
+        $rejected = $this->settle($loop, $bridge->execute(static fn() => new ForeignPromise($loop, new \RuntimeException('upstream down'))));
+        $fulfilled = $this->settle($loop, $bridge->execute(static fn() => new ForeignPromise($loop, 'ok')));
+
+        self::assertSame(['rejected', ['fulfilled', 'ok']], [$rejected[0], $fulfilled]);
+        self::assertSame(['acquired', 'failure: upstream down', 'acquired', 'success'], $breaker->events);
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function theTimeLimitAppliesToAPromiseOfAnotherLibrary(): void
+    {
+        [$loop, $breaker, $bridge] = $this->bridge();
+
+        $outcome = $this->settle($loop, $bridge->execute(static fn() => new ForeignPromise($loop, 'too late', seconds: 0.05), timeoutSeconds: 0.01));
+
+        self::assertInstanceOf(TimeoutException::class, $outcome[1]);
+        self::assertCount(2, $breaker->events);
+        self::assertStringStartsWith('failure: ', $breaker->events[1]);
+    }
+
     #[Group('fail-closed')]
     #[Test]
     public function aRejectedAdmissionCarriesTheBreakersRetryAfterAndSkipsTheOperation(): void
@@ -104,20 +130,20 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertStringStartsWith('failure: ', $breaker->events[1]);
     }
 
-    /** @return iterable<string, array{\Closure(LoopDriver): mixed, string}> */
+    /** @return iterable<string, array{0: \Closure(LoopDriver): mixed, 1: string, 2?: float}> */
     public static function outcomes(): iterable
     {
         yield 'a value' => [static fn(): string => 'ok', 'fulfilled'];
         yield 'a promise that fulfils' => [static fn(LoopDriver $loop) => Promise::defer(static fn(): string => 'ok', $loop), 'fulfilled'];
         yield 'an exception' => [static fn(): never => throw new \DomainException('upstream down'), 'rejected'];
         yield 'a promise that rejects' => [static fn(LoopDriver $loop) => Promise::defer(static fn(): never => throw new \DomainException('upstream down'), $loop), 'rejected'];
-        yield 'nothing in time' => [static fn(LoopDriver $loop) => Promise::delay(0.05, $loop), 'rejected'];
+        yield 'nothing in time' => [static fn(LoopDriver $loop) => Promise::delay(0.05, $loop), 'rejected', 0.01];
     }
 
     /** @param \Closure(LoopDriver): mixed $operation */
     #[DataProvider('outcomes')]
     #[Test]
-    public function aBreakerThatCannotRecordDoesNotKeepTheOutcome(\Closure $operation, string $settled): void
+    public function aBreakerThatCannotRecordDoesNotKeepTheOutcome(\Closure $operation, string $settled, ?float $timeoutSeconds = null): void
     {
         [$loop, $breaker, $bridge] = $this->bridge();
         $breaker->failure = new \RuntimeException('the breaker cannot record');
@@ -126,7 +152,7 @@ final class CircuitBreakerBridgeTest extends TestCase
             $reported[] = $error->getMessage();
         });
 
-        $outcome = $this->settle($loop, $bridge->execute(static fn(): mixed => $operation($loop), timeoutSeconds: 0.02));
+        $outcome = $this->settle($loop, $bridge->execute(static fn(): mixed => $operation($loop), $timeoutSeconds));
 
         self::assertSame($settled, $outcome[0]);
         self::assertSame(['the breaker cannot record'], $reported, 'the loop hears of it, once');

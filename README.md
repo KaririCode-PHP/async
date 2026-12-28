@@ -370,6 +370,10 @@ promise rejects with the breaker's `CallNotPermittedException` and the
 operation does not run. If the breaker throws as it records the outcome, the
 promise settles all the same, and the loop gets the exception.
 
+A promise of another library works too, for the bridge as for `remember()`,
+which stores the value it fulfils with: any object with a `then()` method
+counts as one.
+
 ## Service provider
 
 ```php

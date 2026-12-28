@@ -6,6 +6,8 @@ namespace KaririCode\Async\Integration;
 
 use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Core\Deferred;
+use KaririCode\Async\Core\Promise;
+use KaririCode\Contract\Async\Promise as PromisePort;
 use KaririCode\EventLoop\Contract\EventLoop;
 use Psr\SimpleCache\CacheInterface;
 
@@ -114,11 +116,13 @@ final class CacheIntegration
     }
 
     /**
-     * Get-or-set with async computation.
+     * Get-or-set with async computation: when $compute returns a promise, or
+     * another object with then(), the value it fulfils with is stored. Until
+     * then the key is still missing, and another call computes it too.
      *
      * @template TValue
      *
-     * @param callable(): TValue $compute  Called only on cache miss.
+     * @param callable(): (TValue|PromisePort<TValue>) $compute  Called only on cache miss.
      *
      * @return PromiseContract<TValue>
      */
@@ -137,9 +141,17 @@ final class CacheIntegration
                     return;
                 }
 
-                $value = $compute();
-                $this->cache->set($key, $value, $ttl);
-                $deferred->resolve($value);
+                $store = function (mixed $value) use ($key, $ttl): mixed {
+                    $this->cache->set($key, $value, $ttl);
+
+                    return $value;
+                };
+                $computed = $compute();
+                $deferred->resolve(
+                    \is_object($computed) && method_exists($computed, 'then')
+                        ? Promise::resolved($computed, $this->loop)->then($store)
+                        : $store($computed),
+                );
             } catch (\Throwable $e) {
                 $deferred->reject($e);
             }
