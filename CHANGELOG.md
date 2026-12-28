@@ -6,6 +6,18 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- An exception that left a fiber of your own after `Promise::wait()` was lost:
+  no error handler heard of it, and `run()` returned as if nothing had
+  happened. It now goes to the loop's error handler, or out of `run()` when
+  there is none, as it does after a loop suspension or a channel's
+  `receive()`. The tasks of `FiberWorker` and `WorkerPool` reject their
+  promise, as before. If a fiber of your application can fail after `wait()`,
+  catch the exception in the fiber or set `$loop->handleErrorsWith()`.
+- A fiber that left `wait()` because something else was thrown into it is no
+  longer resumed when the promise settles later.
+
 ### Changed
 
 - The tests that expect a refusal form the `fail-closed` group, which

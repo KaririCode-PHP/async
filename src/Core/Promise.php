@@ -32,7 +32,9 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Side effects: settling defers the handlers to the event loop, or runs them
  * at once without a loop; wait() suspends the current fiber, or runs the
- * loop from the main context, until the promise settles.
+ * loop from the main context, until the promise settles. The loop resumes the
+ * fiber, so an exception that leaves it afterwards goes to the loop's error
+ * handler, or out of run().
  *
  * Example:
  *
@@ -240,33 +242,46 @@ final class Promise implements PromiseContract
     #[\Override]
     public function wait(): mixed
     {
+        if ($this->state === PromiseState::Pending) {
+            $this->suspendUntilSettled();
+        }
+
         if ($this->reason !== null) {
             throw $this->reason; // rejected
         }
 
-        if ($this->state === PromiseState::Fulfilled) {
-            /** @var TValue $value the analysers do not tie the value to the state: a fulfilled promise holds a TValue (E-077). */
-            $value = $this->value;
+        /** @var TValue $value the analysers do not tie the value to the state: a fulfilled promise holds a TValue (E-077). */
+        $value = $this->value;
 
-            return $value;
+        return $value;
+    }
+
+    /**
+     * Parks the fiber, or runs the loop in {main}, until the promise settles.
+     *
+     * The handler resumes the wait in a microtask, right after itself: inside the handler, what the resumed
+     * fiber throws would reject the handler's own promise, which nobody holds, instead of reaching the loop.
+     */
+    private function suspendUntilSettled(): void
+    {
+        $loop = $this->loop ?? throw WaitWithoutLoopException::pending(); // nothing could settle it while we wait
+        $suspension = $loop->createSuspension();
+        $waiting = $suspension->isPending();
+        $resume = static function () use ($suspension, &$waiting): void {
+            if ($waiting) { // not when the wait ended without the promise, as it does when the loop stops (2003)
+                $suspension->resume();
+            }
+        };
+        $settled = static function () use ($loop, $resume): void {
+            $loop->queue($resume);
+        };
+        $this->then($settled, $settled);
+
+        try {
+            $suspension->suspend();
+        } finally {
+            $waiting = false;
         }
-
-        if ($this->loop !== null) {
-            // Use the Suspension API to block-wait while the loop runs.
-            // The loop drives deferred callbacks that settle this promise.
-            $suspension = $this->loop->createSuspension();
-
-            $this->then(
-                static fn(mixed $value) => $suspension->resume($value),
-                static fn(\Throwable $reason) => $suspension->throw($reason),
-            );
-
-            /** @var TValue the analysers cannot follow a value through a suspension: resume() hands over the value the promise fulfilled with (E-077). */
-            return $suspension->suspend();
-        }
-
-        // Without a loop nothing could settle a pending promise while we wait
-        throw WaitWithoutLoopException::pending();
     }
 
     // ── State inspection ─────────────────────────────────────────────────

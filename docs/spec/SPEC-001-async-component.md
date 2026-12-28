@@ -124,6 +124,12 @@ a rejected one. On a pending promise:
 | In `{main}`, and the loop runs out of work first | `LoopMisuseException` (2003): nothing could settle the promise |
 | Without a loop | `WaitWithoutLoopException` (3015), at once |
 
+The fiber goes on in a microtask of the loop, after the handler that saw the
+promise settle. An exception that leaves it MUST reach the loop: its error
+handler (`EventLoop::handleErrorsWith()`), or the caller of `run()`. A wait
+that ended without the promise, because the loop stopped (2003) or because
+something else threw into it, is not resumed when the promise settles.
+
 ### 3.5 Factories
 
 `Promise::resolved($value, $loop)` and `Promise::rejected($reason, $loop)`
@@ -421,6 +427,7 @@ kariricode/async-primitives' `TimeoutException`, the breaker's
 | `defer()` | promise handlers, `Promise::defer()`, worker task starts, scheduler batches, cron tasks, bridges |
 | `delay()` | `Promise::delay()`, `TaskScheduler::delay()`, the breaker's timeout |
 | `repeat()` | `TaskScheduler::every()`, the cron poll |
+| `queue()` | the end of a `Promise::wait()` |
 | `cancel()` | `TaskScheduler::cancel()`, `CronScheduler::stop()`, the breaker's timeout |
 | `createSuspension()` | `Promise::wait()` |
 

@@ -203,6 +203,12 @@ fiber; in `{main}` it runs the loop until the promise settles; inside a
 loop callback, outside a fiber, kariricode/eventloop refuses it (2002); and
 a promise without a loop cannot be waited for while pending (3015).
 
+When a fiber of your own fails after a wait, the loop gets the exception: its
+error handler (`$loop->handleErrorsWith()`), or without one the caller of
+`run()`. The failure of a timed or cron task without an `onError` goes the same
+way. While `{main}` waits, `wait()` is what runs the loop, so such an exception
+leaves `wait()` although its promise is still pending.
+
 Every `Promise` is kariricode/contract's `Async\Promise`, and
 `Core\PromiseFactory` its `Async\PromiseFactory` on one loop, so a package
 that may not require this one, such as kariricode/framework for the
