@@ -29,12 +29,27 @@ use KaririCode\Async\Exception\ChannelMisuseException;
  *
  * Example:
  *
- *     // inside a fiber; null is reserved as the close signal
- *     $channel->send($order);
- *     $channel->close();
- *     while (($order = $channel->receive()) !== null) { // null once closed and drained
- *         ship($order);
+ * ```php
+ * use KaririCode\Async\Core\Channel\BufferedChannel;
+ * use KaririCode\Async\Core\Worker\FiberWorker;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $loop = LoopFactory::create();
+ * $orders = new BufferedChannel($loop, capacity: 2);   // any Channel is used this way
+ * $shipped = [];
+ *
+ * (new FiberWorker('shipping', $loop))->submit(static function () use ($orders, &$shipped): void {
+ *     while (($order = $orders->receive()) !== null) {   // null once closed and drained
+ *         $shipped[] = $order;
  *     }
+ * });
+ * $orders->send('A-1');
+ * $orders->send('A-2');
+ * $orders->close();
+ * $loop->run();
+ *
+ * assert($shipped === ['A-1', 'A-2']);
+ * ```
  *
  * References: ADR-002 (CSP-Style Channels); ADR-003 (Null Sentinel
  * Protocol); Go, "Channel types".

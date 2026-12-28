@@ -31,14 +31,20 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Enum\TaskPriority;
- *     use KaririCode\Async\Core\Worker\WorkerPool;
+ * ```php
+ * use KaririCode\Async\Core\Worker\WorkerPool;
+ * use KaririCode\Async\Enum\TaskPriority;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $pool = new WorkerPool($loop, workerCount: 4);
- *     $pool->submit(static fn (): string => render($page), TaskPriority::High)
- *         ->then(static fn (string $html) => print $html);
- *     $loop->run();
- *     printf("%d done, %d failed\n", $pool->totalCompleted, $pool->totalFailed);
+ * $loop = LoopFactory::create();
+ * $pool = new WorkerPool($loop, workerCount: 2);
+ *
+ * $invoice = $pool->submit(static fn (): string => 'INV-42', TaskPriority::High);
+ * $loop->run();
+ *
+ * assert($invoice->wait() === 'INV-42');
+ * assert($pool->totalCompleted === 1 && $pool->totalFailed === 0);
+ * ```
  *
  * References: ADR-004 (Fiber-Based Worker Pool).
  *

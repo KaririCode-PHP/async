@@ -31,7 +31,18 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     new FiberWorker(maxConcurrentFibers: 0);   // InvalidSettingException AS_3002
+ * ```php
+ * use KaririCode\Async\Core\Worker\FiberWorker;
+ * use KaririCode\Async\Exception\InvalidSettingException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * try {
+ *     new FiberWorker('importer', LoopFactory::create(), maxConcurrentFibers: 0);
+ * } catch (InvalidSettingException $refused) {
+ *     assert($refused->setting === 'maxConcurrentFibers');
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-005; KaririCode Specification 4.8.1 §8.4; ADR-005,
  * ADR-011.

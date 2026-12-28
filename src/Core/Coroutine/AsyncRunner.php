@@ -29,13 +29,22 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Coroutine\AsyncRunner;
+ * ```php
+ * use KaririCode\Async\Core\Coroutine\AsyncRunner;
+ * use KaririCode\Async\Core\Promise;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     AsyncRunner::run(static function () use ($users, $orders): \Generator {
- *         $user = yield $users->findAsync(42);
+ * $loop = LoopFactory::create();
  *
- *         return yield $orders->forUserAsync($user->id);
- *     }, $loop)->then(static fn (array $orders) => print count($orders) . "\n");
+ * $total = AsyncRunner::run(static function () use ($loop): Generator {
+ *     $price = yield Promise::resolved(1990, $loop);
+ *     $shipping = yield Promise::resolved(500, $loop);
+ *
+ *     return $price + $shipping;
+ * }, $loop)->wait();
+ *
+ * assert($total === 2490);
+ * ```
  *
  * References: ADR-001 (Independent Promise/A+ Implementation); PHP manual,
  * Generators.

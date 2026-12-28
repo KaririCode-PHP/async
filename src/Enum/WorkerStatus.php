@@ -16,10 +16,18 @@ namespace KaririCode\Async\Enum;
  *
  * Example:
  *
- *     use KaririCode\Async\Enum\WorkerStatus;
+ * ```php
+ * use KaririCode\Async\Core\Worker\FiberWorker;
+ * use KaririCode\Async\Enum\WorkerStatus;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $worker->status === WorkerStatus::Idle;   // no task in flight
- *     $worker->status->isActive();              // false once stopped
+ * $worker = new FiberWorker('mailer', LoopFactory::create());
+ * assert($worker->status === WorkerStatus::Idle);
+ *
+ * $worker->stop();
+ * assert($worker->status === WorkerStatus::Stopped);
+ * assert(!$worker->status->isActive());
+ * ```
  *
  * References: ADR-004 (Fiber-Based Worker Pool).
  *

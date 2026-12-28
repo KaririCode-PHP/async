@@ -17,10 +17,23 @@ namespace KaririCode\Async\Enum;
  *
  * Example:
  *
- *     use KaririCode\Async\Enum\TaskPriority;
+ * ```php
+ * use KaririCode\Async\Core\Worker\WorkerPool;
+ * use KaririCode\Async\Enum\TaskPriority;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $scheduler->schedule(static fn () => flushMetrics(), TaskPriority::Low);
- *     $pool->submit(static fn () => chargeCard($order), TaskPriority::Critical);
+ * $loop = LoopFactory::create();
+ * $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1);
+ * $order = new ArrayObject();
+ * $task = static fn (string $name): Closure => static fn () => $order->append($name);
+ *
+ * $pool->submit($task('running'));                          // takes the only slot
+ * $pool->submit($task('metrics'), TaskPriority::Low);       // both wait in the backlog
+ * $pool->submit($task('charge'), TaskPriority::Critical);
+ * $loop->run();
+ *
+ * assert($order->getArrayCopy() === ['running', 'charge', 'metrics']);
+ * ```
  *
  * References: ADR-004 (Fiber-Based Worker Pool).
  *

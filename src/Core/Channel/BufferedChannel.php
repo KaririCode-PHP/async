@@ -32,14 +32,18 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Channel\BufferedChannel;
+ * ```php
+ * use KaririCode\Async\Core\Channel\BufferedChannel;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $jobs = new BufferedChannel($loop, capacity: 100);
- *     $accepted = $jobs->trySend('resize:42'); // false when full; never waits
- *     if ($jobs->tryReceive($next)) {
- *         process($next);
- *     }
- *     // inside a fiber (a WorkerPool task, say), send() and receive() wait instead
+ * $jobs = new BufferedChannel(LoopFactory::create(), capacity: 1);
+ *
+ * assert($jobs->trySend('resize:42'));
+ * assert(!$jobs->trySend('resize:43'));   // full: trySend() never waits
+ *
+ * $next = null;
+ * assert($jobs->tryReceive($next) && $next === 'resize:42');
+ * ```
  *
  * References: ADR-002 (CSP-Style Channels); ADR-003 (Null Sentinel
  * Protocol); Go, "Channel types".

@@ -25,8 +25,20 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     $promises = new PromiseFactory($loop);
- *     $promises->resolved($state)->then($stage)->then(null, $recover);
+ * ```php
+ * use KaririCode\Async\Core\PromiseFactory;
+ * use KaririCode\Async\Core\PromiseInspector;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $loop = LoopFactory::create();
+ * $promises = new PromiseFactory($loop);
+ *
+ * $state = $promises->rejected(new RuntimeException('gateway down'))
+ *     ->then(null, static fn (Throwable $error): string => 'payment pending');
+ * $loop->run();
+ *
+ * assert(PromiseInspector::isFulfilled($state));
+ * ```
  *
  * References: ADR-001 (Independent Promise/A+ Implementation); ADR-010
  * (the contract's promise port); Promises/A+.

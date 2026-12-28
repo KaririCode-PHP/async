@@ -34,13 +34,25 @@ use Psr\Clock\ClockInterface;
  *
  * Example:
  *
- *     use KaririCode\Async\Enum\TaskPriority;
- *     use KaririCode\Async\Core\Scheduler\TaskScheduler;
+ * ```php
+ * use KaririCode\Async\Core\Scheduler\TaskScheduler;
+ * use KaririCode\Async\Enum\TaskPriority;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $scheduler = new TaskScheduler($loop);
- *     $scheduler->schedule(static fn () => print "high first\n", TaskPriority::High);
- *     $scheduler->delay(static fn () => print "a second later\n", 1.0);
- *     $loop->run();
+ * $loop = LoopFactory::create();
+ * $scheduler = new TaskScheduler($loop);
+ * $order = [];
+ *
+ * $scheduler->schedule(static function () use (&$order): void {
+ *     $order[] = 'report';
+ * }, TaskPriority::Low);
+ * $scheduler->schedule(static function () use (&$order): void {
+ *     $order[] = 'payment';
+ * }, TaskPriority::High);
+ * $loop->run();
+ *
+ * assert($order === ['payment', 'report']);
+ * ```
  *
  * References: ADR-006 (Waiting and Errors on kariricode/eventloop 4.2).
  *

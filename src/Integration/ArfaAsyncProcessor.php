@@ -28,13 +28,20 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Integration\ArfaAsyncProcessor;
+ * ```php
+ * use KaririCode\Async\Integration\ArfaAsyncProcessor;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $processor = new ArfaAsyncProcessor($loop);
- *     $processor->executeSequential($payload, [
- *         static fn (array $data): array => normalize($data),
- *         static fn (array $data): array => enrich($data),
- *     ])->then(static fn (array $result) => store($result));
+ * $loop = LoopFactory::create();
+ * $processor = new ArfaAsyncProcessor($loop);
+ *
+ * $sku = $processor->executeSequential('  a-1 ', [
+ *     trim(...),
+ *     strtoupper(...),
+ * ])->wait();
+ *
+ * assert($sku === 'A-1');
+ * ```
  *
  * References: ARFA 1.3 P1 and P2; ADR-001 (Independent Promise/A+
  * Implementation).

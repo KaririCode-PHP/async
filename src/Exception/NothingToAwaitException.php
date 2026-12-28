@@ -29,7 +29,21 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $aggregator->any([]);   // rejects with NothingToAwaitException AS_3016
+ * ```php
+ * use KaririCode\Async\Core\PromiseAggregator;
+ * use KaririCode\Async\Exception\AsCode;
+ * use KaririCode\Async\Exception\NothingToAwaitException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $loop = LoopFactory::create();
+ *
+ * try {
+ *     (new PromiseAggregator($loop))->any([])->wait();
+ * } catch (NothingToAwaitException $refused) {
+ *     assert($refused->errorCode === AsCode::NothingToAwait);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-001; KaririCode Specification 4.8.1 §8.4; ADR-005,
  * ADR-011.

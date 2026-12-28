@@ -28,12 +28,20 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\PromiseAggregator;
+ * ```php
+ * use KaririCode\Async\Core\Promise;
+ * use KaririCode\Async\Core\PromiseAggregator;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     (new PromiseAggregator($loop))->all([
- *         'user' => $users->findAsync(42),
- *         'orders' => $orders->forUserAsync(42),
- *     ])->then(static fn (array $results) => render($results['user'], $results['orders']));
+ * $loop = LoopFactory::create();
+ *
+ * $results = (new PromiseAggregator($loop))->all([
+ *     'customer' => Promise::resolved('Ana', $loop),
+ *     'orders' => Promise::resolved(3, $loop),
+ * ])->wait();
+ *
+ * assert($results === ['customer' => 'Ana', 'orders' => 3]);
+ * ```
  *
  * References: ADR-001 (Independent Promise/A+ Implementation); ADR-005;
  * ECMAScript Promise combinators.

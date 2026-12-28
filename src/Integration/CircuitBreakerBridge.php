@@ -38,12 +38,29 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Integration\CircuitBreakerBridge;
+ * ```php
+ * use KaririCode\Async\Integration\CircuitBreakerBridge;
+ * use KaririCode\Contract\Resilience\CallPermit;
+ * use KaririCode\Contract\Resilience\ManualCircuitBreaker;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     // $breaker: a KaririCode\Contract\Resilience\ManualCircuitBreaker
- *     $bridge = new CircuitBreakerBridge($breaker, $loop, defaultTimeoutSeconds: 2.0);
- *     $bridge->execute(static fn () => $client->fetchRatesAsync())
- *         ->catch(static fn (\Throwable $error) => $logger->warning($error->getMessage())); // CallNotPermittedException while open
+ * // stands in for the breaker of kariricode/circuit-breaker
+ * $breaker = new class implements ManualCircuitBreaker {
+ *     public int $successes = 0;
+ *
+ *     public function acquirePermit(): CallPermit { return new class implements CallPermit {}; }
+ *     public function tryAcquirePermit(): ?CallPermit { return $this->acquirePermit(); }
+ *     public function recordSuccess(CallPermit $permit): void { ++$this->successes; }
+ *     public function recordFailure(CallPermit $permit, Throwable $error): void {}
+ *     public function releasePermit(CallPermit $permit): void {}
+ *     public function execute(callable $operation): mixed { return $operation(); }
+ *     public function isOpen(): bool { return false; }
+ * };
+ * $bridge = new CircuitBreakerBridge($breaker, LoopFactory::create(), defaultTimeoutSeconds: 2.0);
+ *
+ * assert($bridge->execute(static fn (): float => 5.4)->wait() === 5.4);
+ * assert($breaker->successes === 1);
+ * ```
  *
  * References: kariricode/contract ADR-004 (ManualCircuitBreaker); ADR-004
  * (Fiber-Based Worker Pool) for the loop's ownership of outcomes.

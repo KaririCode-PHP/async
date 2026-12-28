@@ -30,7 +30,17 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     new CronExpression('0 0 * *');   // four fields: InvalidCronExpressionException AS_3040
+ * ```php
+ * use KaririCode\Async\Core\Scheduler\CronExpression;
+ * use KaririCode\Async\Exception\InvalidCronExpressionException;
+ *
+ * try {
+ *     new CronExpression('0 0 * *');   // four fields
+ * } catch (InvalidCronExpressionException $refused) {
+ *     assert($refused->expression === '0 0 * *');
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-007; KaririCode Specification 4.8.1 §8.4; ADR-005,
  * ADR-011.

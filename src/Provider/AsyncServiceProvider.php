@@ -40,12 +40,47 @@ use KaririCode\EventLoop\LoopFactory;
  *
  * Example:
  *
- *     use KaririCode\EventLoop\Contract\EventLoop;
- *     use KaririCode\Async\Provider\AsyncServiceProvider;
- *     use KaririCode\Async\ValueObject\AsyncConfiguration;
+ * ```php
+ * use KaririCode\Async\Contract\Scheduler;
+ * use KaririCode\Async\Core\Scheduler\TaskScheduler;
+ * use KaririCode\Async\Core\Worker\WorkerPool;
+ * use KaririCode\Async\Provider\AsyncServiceProvider;
+ * use KaririCode\Async\ValueObject\AsyncConfiguration;
+ * use KaririCode\Contract\DI\BindableContainer;
  *
- *     $container->instance(EventLoop::class, $loop); // otherwise the provider binds a loop from LoopFactory
- *     (new AsyncServiceProvider(new AsyncConfiguration(maxWorkers: 8)))->register($container);
+ * $container = new class implements BindableContainer {
+ *     private array $bindings = [];
+ *     private array $instances = [];
+ *
+ *     public function get(string $id): mixed
+ *     {
+ *         return $this->instances[$id] ??= ($this->bindings[$id])($this);
+ *     }
+ *
+ *     public function has(string $id): bool
+ *     {
+ *         return isset($this->bindings[$id]) || isset($this->instances[$id]);
+ *     }
+ *
+ *     public function bind(
+ *         string $abstract,
+ *         callable|string|null $concrete,
+ *         bool $singleton = false,
+ *     ): void
+ *     {
+ *         $this->bindings[$abstract] = $concrete;
+ *     }
+ *
+ *     public function instance(string $abstract, mixed $value): void
+ *     {
+ *         $this->instances[$abstract] = $value;
+ *     }
+ * };
+ * (new AsyncServiceProvider(new AsyncConfiguration(maxWorkers: 8)))->register($container);
+ *
+ * assert($container->get(WorkerPool::class)->workerCount === 8);
+ * assert($container->get(Scheduler::class) === $container->get(TaskScheduler::class));
+ * ```
  *
  * References: kariricode/contract DI\ServiceProvider; ADR-006 (Waiting and
  * Errors on kariricode/eventloop 4.2); ADR-010 (the contract's promise

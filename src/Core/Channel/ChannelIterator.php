@@ -20,12 +20,20 @@ use KaririCode\Async\Contract\Channel;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Channel\ChannelIterator;
+ * ```php
+ * use KaririCode\Async\Core\Channel\BufferedChannel;
+ * use KaririCode\Async\Core\Channel\ChannelIterator;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     // inside a fiber, a FiberWorker task say
- *     foreach (new ChannelIterator($jobs) as $job) {
- *         handle($job);
- *     }
+ * $jobs = new BufferedChannel(LoopFactory::create(), capacity: 2);
+ * $jobs->send('import');
+ * $jobs->send('report');
+ * $jobs->close();
+ *
+ * $done = iterator_to_array(new ChannelIterator($jobs), preserve_keys: false);
+ *
+ * assert($done === ['import', 'report']);
+ * ```
  *
  * References: ADR-002 (CSP-Style Channels); ADR-003 (Null Sentinel
  * Protocol).

@@ -35,13 +35,21 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Promise;
+ * ```php
+ * use KaririCode\Async\Core\Promise;
+ * use KaririCode\Async\Enum\PromiseState;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $promise = new Promise(static function (callable $resolve, callable $reject): void {
- *         $resolve(21);
- *     }, $loop);
- *     $doubled = $promise->then(static fn (int $value): int => $value * 2);
- *     $ready = Promise::resolved('cached', $loop); // already fulfilled
+ * $loop = LoopFactory::create();
+ * $order = new Promise(static function (callable $resolve): void {
+ *     $resolve(21);
+ * }, $loop);
+ *
+ * $doubled = $order->then(static fn (int $value): int => $value * 2);
+ *
+ * assert($doubled->state === PromiseState::Pending);   // handlers run later, on the loop
+ * assert($doubled->wait() === 42);
+ * ```
  *
  * References: ADR-001 (Independent Promise/A+ Implementation); ADR-006
  * (Waiting and Errors on kariricode/eventloop 4.2); ADR-010 (the

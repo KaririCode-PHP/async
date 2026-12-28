@@ -22,11 +22,20 @@ use Throwable;
  *
  * Example:
  *
- *     try {
- *         $channel->send($value);
- *     } catch (AsyncException $e) {
- *         $logger->error($e->getMessage());   // "[AS_3020] The channel is closed: ..."
- *     }
+ * ```php
+ * use KaririCode\Async\Core\Channel\BufferedChannel;
+ * use KaririCode\Async\Exception\AsyncException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $channel = new BufferedChannel(LoopFactory::create(), capacity: 1);
+ *
+ * try {
+ *     $channel->send(null);
+ * } catch (AsyncException $refused) {
+ *     assert(str_starts_with($refused->getMessage(), '[AS_3022]'));
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4; ADR-005, ADR-011.
  *

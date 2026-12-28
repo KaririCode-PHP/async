@@ -33,11 +33,18 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Worker\FiberWorker;
+ * ```php
+ * use KaririCode\Async\Core\Worker\FiberWorker;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $worker = new FiberWorker('importer', $loop, maxConcurrentFibers: 4);
- *     $worker->submit(static fn (): int => importBatch())->then(static fn (int $rows) => print $rows . " rows\n");
- *     $loop->run();
+ * $loop = LoopFactory::create();
+ * $worker = new FiberWorker('importer', $loop, maxConcurrentFibers: 4);
+ *
+ * $rows = $worker->submit(static fn (): int => count(['A-1', 'A-2', 'A-3']));
+ *
+ * assert($worker->activeFibers === 1);
+ * assert($rows->wait() === 3);
+ * ```
  *
  * References: ADR-004 (Fiber-Based Worker Pool); ADR-002 (CSP-Style
  * Channels); ADR-005; ADR-006 (Waiting and Errors on kariricode/eventloop

@@ -21,9 +21,13 @@ use KaririCode\Async\Exception\InvalidSettingException;
  *
  * Example:
  *
- *     use KaririCode\Async\ValueObject\AsyncConfiguration;
+ * ```php
+ * use KaririCode\Async\ValueObject\AsyncConfiguration;
  *
- *     $config = new AsyncConfiguration(maxWorkers: 8, broadcastBufferCapacity: 128);
+ * $config = new AsyncConfiguration(maxWorkers: 8, broadcastBufferCapacity: 128);
+ *
+ * assert($config->maxWorkers === 8 && $config->broadcastBufferCapacity === 128);
+ * ```
  *
  * References: ADR-004 (Fiber-Based Worker Pool); ADR-002 (CSP-Style
  * Channels).

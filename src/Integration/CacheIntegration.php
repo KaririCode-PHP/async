@@ -26,11 +26,16 @@ use Psr\SimpleCache\CacheInterface;
  *
  * Example:
  *
- *     use KaririCode\Async\Integration\CacheIntegration;
+ * ```php
+ * // illustrative: needs a PSR-16 cache; psr/simple-cache is only a suggested package
+ * use KaririCode\Async\Integration\CacheIntegration;
  *
- *     $cache = new CacheIntegration($psr16Cache, $loop);
- *     $cache->remember('rates', static fn (): array => $client->fetchRates(), ttl: 300)
- *         ->then(static fn (array $rates) => render($rates));
+ * $cache = new CacheIntegration($psr16Cache, $loop);
+ *
+ * $rates = $cache->remember('rates', static fn (): array => ['BRL' => 5.4], ttl: 300);
+ * $rates->then(static fn (array $values) => printf("%.2f\n", $values['BRL']));
+ * $loop->run();
+ * ```
  *
  * References: PSR-16; ADR-008 (Optional PSR Integrations).
  *

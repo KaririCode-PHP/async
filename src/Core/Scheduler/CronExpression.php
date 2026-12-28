@@ -24,10 +24,15 @@ use KaririCode\Async\Exception\InvalidCronExpressionException;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Scheduler\CronExpression;
+ * ```php
+ * use KaririCode\Async\Core\Scheduler\CronExpression;
  *
- *     $weekdayMornings = new CronExpression('30 7 * * 1-5');
- *     $weekdayMornings->matches(new \DateTimeImmutable('2026-11-27 07:30', new \DateTimeZone('UTC'))); // true: a Friday
+ * $weekdayMornings = new CronExpression('30 7 * * 1-5');
+ * $utc = new DateTimeZone('UTC');
+ *
+ * assert($weekdayMornings->matches(new DateTimeImmutable('2026-11-27 07:30', $utc)));    // Friday
+ * assert(!$weekdayMornings->matches(new DateTimeImmutable('2026-11-28 07:30', $utc)));   // Saturday
+ * ```
  *
  * References: ADR-007 (Cron Expressions); ADR-005; crontab(5).
  *

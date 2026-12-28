@@ -21,12 +21,16 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Deferred;
+ * ```php
+ * use KaririCode\Async\Core\Deferred;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $deferred = new Deferred($loop);
- *     $loop->delay(0.1, static fn () => $deferred->resolve('pong'));
- *     $deferred->promise->then(static fn (string $value) => print $value . "\n"); // handlers run on the loop
- *     $loop->run();
+ * $loop = LoopFactory::create();
+ * $deferred = new Deferred($loop);
+ * $loop->delay(0.001, static fn () => $deferred->resolve('pong'));
+ *
+ * assert($deferred->promise->wait() === 'pong');
+ * ```
  *
  * References: ADR-001 (Independent Promise/A+ Implementation).
  *

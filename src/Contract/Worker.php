@@ -20,8 +20,20 @@ use KaririCode\Async\Enum\WorkerStatus;
  *
  * Example:
  *
- *     $worker->submit(static fn (): int => expensive())->then(static fn (int $result) => print $result . "\n");
- *     $worker->stop(); // refuses further tasks
+ * ```php
+ * use KaririCode\Async\Core\Worker\FiberWorker;
+ * use KaririCode\Async\Enum\WorkerStatus;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $loop = LoopFactory::create();
+ * $worker = new FiberWorker('invoices', $loop);   // a Worker backed by fibers
+ *
+ * $total = $worker->submit(static fn (): int => 1990 + 500)->wait();
+ * $worker->stop();   // refuses further tasks
+ *
+ * assert($total === 2490);
+ * assert($worker->status === WorkerStatus::Stopped);
+ * ```
  *
  * References: ADR-004 (Fiber-Based Worker Pool).
  *

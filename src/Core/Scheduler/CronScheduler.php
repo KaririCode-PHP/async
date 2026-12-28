@@ -31,12 +31,30 @@ use Psr\Clock\ClockInterface;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Scheduler\CronScheduler;
+ * ```php
+ * use KaririCode\Async\Core\Scheduler\CronScheduler;
+ * use KaririCode\EventLoop\LoopFactory;
+ * use Psr\Clock\ClockInterface;
  *
- *     $cron = new CronScheduler($loop, onError: static fn (\Throwable $e) => error_log($e->getMessage()));
- *     $cron->register('15 3 * * *', static fn () => $report->refresh()); // every day at 03:15 UTC
- *     $cron->start();
- *     $loop->run();
+ * $loop = LoopFactory::create();
+ * $clock = new class implements ClockInterface {
+ *     public function now(): DateTimeImmutable
+ *     {
+ *         return new DateTimeImmutable('2026-11-27 03:15 UTC');
+ *     }
+ * };
+ * $cron = new CronScheduler($loop, pollIntervalSeconds: 0.001, clock: $clock);
+ * $runs = 0;
+ *
+ * $cron->register('15 3 * * *', static function () use ($cron, &$runs): void {
+ *     ++$runs;
+ *     $cron->stop();
+ * });
+ * $cron->start();
+ * $loop->run();
+ *
+ * assert($runs === 1);
+ * ```
  *
  * References: ADR-007 (Cron Expressions); ADR-005; crontab(5).
  *

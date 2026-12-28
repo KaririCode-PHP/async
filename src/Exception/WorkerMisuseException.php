@@ -28,8 +28,22 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $pool->stop();
- *     $pool->submit($task);   // WorkerMisuseException AS_3032
+ * ```php
+ * use KaririCode\Async\Core\Worker\WorkerPool;
+ * use KaririCode\Async\Exception\AsCode;
+ * use KaririCode\Async\Exception\WorkerMisuseException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $pool = new WorkerPool(LoopFactory::create());
+ * $pool->shutdown();
+ *
+ * try {
+ *     $pool->submit(static fn (): int => 1);
+ * } catch (WorkerMisuseException $refused) {
+ *     assert($refused->errorCode === AsCode::WorkerStopped);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-004; KaririCode Specification 4.8.1 §8.4; ADR-005,
  * ADR-011.

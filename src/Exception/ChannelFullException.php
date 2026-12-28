@@ -29,7 +29,21 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $channel->send('more');   // outside a fiber, with the buffer full: ChannelFullException AS_3021
+ * ```php
+ * use KaririCode\Async\Core\Channel\BufferedChannel;
+ * use KaririCode\Async\Exception\ChannelFullException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $channel = new BufferedChannel(LoopFactory::create(), capacity: 1);
+ * $channel->send('first');
+ *
+ * try {
+ *     $channel->send('second');   // outside a fiber, there is nothing to wait in
+ * } catch (ChannelFullException $refused) {
+ *     assert($refused->capacity === 1);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-002; KaririCode Specification 4.8.1 §8.4; ADR-005,
  * ADR-011.

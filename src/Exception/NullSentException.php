@@ -29,7 +29,21 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $channel->send(null);   // NullSentException AS_3022
+ * ```php
+ * use KaririCode\Async\Core\Channel\BufferedChannel;
+ * use KaririCode\Async\Exception\AsCode;
+ * use KaririCode\Async\Exception\NullSentException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $channel = new BufferedChannel(LoopFactory::create(), capacity: 1);
+ *
+ * try {
+ *     $channel->send(null);   // null is what receive() returns after close()
+ * } catch (NullSentException $refused) {
+ *     assert($refused->errorCode === AsCode::NullSent);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-003; KaririCode Specification 4.8.1 §8.4; ADR-005,
  * ADR-011.
