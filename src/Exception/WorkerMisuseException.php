@@ -7,12 +7,12 @@ namespace KaririCode\Async\Exception;
 use KaririCode\Exception\ConfigurationException;
 
 // ── Exception: WorkerMisuseException ─────────────────────────────────
-// A task given to a stopped worker (code 3032).
+// A task given to a stopped worker or pool (code 3032).
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * A task submitted to a worker or a pool after stop(), or one still queued
- * when it stopped.
+ * A task submitted to a worker after stop() or to a pool after shutdown(),
+ * or one still in the pool's backlog at shutdown().
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
  * ADR-011): a kariricode/contract Configuration failure, code AS_3032

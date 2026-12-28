@@ -26,7 +26,9 @@ use Psr\Clock\ClockInterface;
  * within a priority, and a task scheduled while a batch runs waits for the
  * next batch. delay() and every() tasks have no promise: their failures go
  * to onError, or to the loop's error handler, and a failing every() task then
- * keeps its schedule; with neither, run() rethrows and the task is not run again.
+ * keeps its schedule; with neither, run() rethrows, and the task runs again in
+ * the next run() with an eventloop release that keeps a failing timer
+ * (kariricode/eventloop 6.0.1 and older lose it).
  *
  * Thread-safety: one scheduler per loop.
  *

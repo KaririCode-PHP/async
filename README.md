@@ -308,8 +308,10 @@ $loop->run();
 `TaskDescriptor` for `cancel()`; their tasks have no promise, so failures
 go to `onError` or, without it, to the loop's error handler
 (`$loop->handleErrorsWith()`), and without one `run()` rethrows them. With
-either handler, a failing `every()` task keeps its schedule; when `run()`
-rethrows, the task does not run again.
+either handler, a failing `every()` task keeps its schedule. When `run()`
+rethrows, the task keeps it too, and the next `run()` goes on, with an
+eventloop release that keeps a failing timer; kariricode/eventloop 6.0.1 and
+older lose the task, and their loop must not run again after an exception.
 
 `CronScheduler` runs tasks on five-field cron expressions, read in UTC:
 

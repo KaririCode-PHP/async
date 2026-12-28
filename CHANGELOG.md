@@ -8,7 +8,9 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Adopt admitted KaririCode DevKit 1.14.0 and its first-party cognitive
+- The tests that expect a refusal form the `fail-closed` group, which
+  `composer security` runs.
+- Adopt KaririCode DevKit 1.14.0 and its first-party cognitive
   complexity rule (Specification 4.10.1, E-099), retaining the method ceiling
   of 15, Eris and the locked optional-integration PSR interfaces.
 - Verify both CI installers against their pinned signed tag, source commit,
@@ -18,6 +20,9 @@ follows [Semantic Versioning](https://semver.org/).
 
 - The README opens with what the library is for, its use cases and its feature
   families (Specification 4.11.0 §17.2, E-101).
+- The README says with which kariricode/eventloop releases an `every()` task
+  goes on after `run()` rethrew its failure, and `WorkerMisuseException` names
+  `shutdown()` for the pool.
 
 ## [6.1.1] - 2026-12-20
 
