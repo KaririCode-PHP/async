@@ -61,7 +61,7 @@ Out of scope, by design:
 
 ## ASVS 5.0 requirement map
 
-The target is level 1; level 2 rows are listed where the package already
+The package declares level 1; level 2 rows are listed where the package already
 helps. ASVS verifies applications, so each row names what the package does
 and what stays with the application; the threat model above gives the
 reasoning. Requirement texts:
@@ -69,13 +69,17 @@ reasoning. Requirement texts:
 
 | Requirement | Level | What the package does | Left to the application | Evidence |
 |---|---|---|---|---|
-| V2.2.1 input validation | 1 | counts, intervals, timeouts and buffers that cannot work are refused at construction (3002, 3024); every cron field is validated when registered, with the field named (3040); null is refused as a channel value (3022) | — | `testCountsBelowOneAreRefused`, `testAConcurrencyBelowOneIsRefused`, `testAnInvalidExpressionIsRefusedWithTheFieldNamed`, `testABroadcastRefusesNullBeforeAnySubscriberGetsIt` |
-| V15.2.2 resource-demanding functionality | 2 | a `FiberWorker` holds at most `maxConcurrentFibers` fibers (16 by default) and refuses more (3030); a `WorkerPool` queues the rest in a backlog that `shutdown()` empties; buffered channels hold at most their capacity | keep tasks from blocking without waiting on the loop: one blocked task stalls every fiber | `testABurstOfSubmissionsIsCappedBeforeTheLoopRuns`, `testSixteenFibersByDefault`, `testABufferedChannelIsFirstInFirstOutUpToItsCapacity` |
-| V16.4.1 log injection | 2 | messages are fixed text; values the caller passed go through `quote()` of the kariricode/exception base, which escapes control characters (ADR-005) | — | `testCodeFamilyAndMessage` |
-| V16.5.2 external resource failures | 2 | `CircuitBreakerBridge` checks the timeout before taking a permit and settles the permit exactly once, so a timed-out call cannot hold a half-open breaker | wrap calls to external resources | `testAnInvalidTimeoutIsRefusedBeforeAPermitIsTaken`, `testATimeoutIsRecordedOnceAndTheLateOutcomeIsDropped`, `testARejectedAdmissionCarriesTheBreakersRetryAfterAndSkipsTheOperation` |
-| V16.5.3 fail securely | 2 | failures of `delay()`, `every()` and cron tasks reach `onError` or the loop's error handler, never vanish; a failing task releases its slot; a submission after shutdown is refused | attach `catch()` to promises whose failure matters: an unhandled rejection is dropped | `testOnErrorReceivesTheFailureAndItsTaskInsteadOfTheLoop`, `testDelayedTaskFailureReachesTheLoopErrorHandler`, `testCronTaskFailureReachesTheLoopErrorHandler`, `testAFailingTaskRejectsAndReleasesItsSlot` |
+| V2.2.1 input validation | 1 | counts, intervals, timeouts and buffers that cannot work are refused at construction (3002, 3024); every cron field is validated when registered, with the field named (3040); null is refused as a channel value (3022) | — | `countsBelowOneAreRefused`, `aConcurrencyBelowOneIsRefused`, `anInvalidExpressionIsRefusedWithTheFieldNamed`, `aBroadcastRefusesNullBeforeAnySubscriberGetsIt` |
+| V15.2.2 resource-demanding functionality | 2 | a `FiberWorker` holds at most `maxConcurrentFibers` fibers (16 by default) and refuses more (3030); a `WorkerPool` queues the rest in a backlog that `shutdown()` empties; buffered channels hold at most their capacity | keep tasks from blocking without waiting on the loop: one blocked task stalls every fiber | `aBurstOfSubmissionsIsCappedBeforeTheLoopRuns`, `sixteenFibersByDefault`, `aBufferedChannelIsFirstInFirstOutUpToItsCapacity` |
+| V16.4.1 log injection | 2 | messages are fixed text; values the caller passed go through `quote()` of the kariricode/exception base, which escapes control characters (ADR-005) | — | `aRefusedExpressionCannotBreakTheLogLine` |
+| V16.5.2 external resource failures | 2 | `CircuitBreakerBridge` checks the timeout before taking a permit and settles the permit exactly once, so a timed-out call cannot hold a half-open breaker | wrap calls to external resources | `anInvalidTimeoutIsRefusedBeforeAPermitIsTaken`, `aTimeoutIsRecordedOnceAndTheLateOutcomeIsDropped`, `aRejectedAdmissionCarriesTheBreakersRetryAfterAndSkipsTheOperation` |
+| V16.5.3 fail securely | 2 | failures of `delay()`, `every()` and cron tasks reach `onError` or the loop's error handler, never vanish; a failing task releases its slot; a submission after shutdown is refused | attach `catch()` to promises whose failure matters: an unhandled rejection is dropped | `onErrorReceivesTheFailureAndItsTaskInsteadOfTheLoop`, `delayedTaskFailureReachesTheLoopErrorHandler`, `cronTaskFailureReachesTheLoopErrorHandler`, `aFailingTaskRejectsAndReleasesItsSlot` |
 
 Shared state across requests on persistent runtimes: the package declares
 no static properties or variables and binds its services on the
-container's loop (`testDeclaresNoStaticProperties`,
-`testServicesAreSingletonsOnTheContainersLoop`).
+container's loop (`declaresNoStaticProperties`,
+`servicesAreSingletonsOnTheContainersLoop`).
+
+The tests that inject a fault or an invalid value and expect a refusal form the
+`fail-closed` group: `kcode test --group=fail-closed` runs them alone, and
+`composer security` includes them.

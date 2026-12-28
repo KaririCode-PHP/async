@@ -13,6 +13,7 @@ use KaririCode\Async\Tests\Fixture\ManualClock;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -144,6 +145,7 @@ final class CronSchedulerTest extends TestCase
     }
 
     #[DataProvider('invalidPollIntervals')]
+    #[Group('fail-closed')]
     #[Test]
     public function thePollIntervalIsAboveZeroAndAtMostAMinute(float $seconds): void
     {

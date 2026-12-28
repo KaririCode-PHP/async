@@ -8,6 +8,7 @@ use KaririCode\Async\Core\Scheduler\CronExpression;
 use KaririCode\Async\Exception\InvalidCronExpressionException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -90,6 +91,7 @@ final class CronExpressionTest extends TestCase
     }
 
     #[DataProvider('invalidExpressions')]
+    #[Group('fail-closed')]
     #[Test]
     public function anInvalidExpressionIsRefusedWithTheFieldNamed(string $expression, string $field, string $rule): void
     {
@@ -101,6 +103,20 @@ final class CronExpressionTest extends TestCase
             self::assertSame([$expression, $field], [$e->expression, $e->field]);
             self::assertStringContainsString($rule, $e->getMessage());
             self::assertStringStartsWith($field === '' ? '[AS_3040] The cron expression ' : "[AS_3040] The {$field} field of the cron expression ", $e->getMessage());
+        }
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function aRefusedExpressionCannotBreakTheLogLine(): void
+    {
+        foreach (["61 * * * *\r\nInjected: 1", "\e[2J* * * * *", "* * * * MON\0"] as $hostile) {
+            try {
+                new CronExpression($hostile);
+                self::fail('refused');
+            } catch (InvalidCronExpressionException $e) {
+                self::assertDoesNotMatchRegularExpression('/[[:cntrl:]]/', $e->getMessage());
+            }
         }
     }
 

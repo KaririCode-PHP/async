@@ -12,6 +12,7 @@ use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\Exception\LoopMisuseException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -116,6 +117,7 @@ final class TaskSchedulerTest extends TestCase
         $this->assertSame(0, $scheduler->pendingCount);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aRefusedDelayIsNotCounted(): void
     {
@@ -131,6 +133,7 @@ final class TaskSchedulerTest extends TestCase
         self::assertSame(0, $scheduler->pendingCount);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aRecurringTaskNeedsAnIntervalAboveZero(): void
     {

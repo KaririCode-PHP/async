@@ -10,6 +10,7 @@ use KaririCode\Async\Enum\PromiseState;
 use KaririCode\EventLoop\Exception\LoopMisuseException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -80,6 +81,7 @@ final class PromiseOnTheLoopTest extends TestCase
         self::assertTrue($fiber->isTerminated());
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aPromiseNobodySettlesCannotBeWaitedForInMain(): void
     {
@@ -93,6 +95,7 @@ final class PromiseOnTheLoopTest extends TestCase
         }
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function waitingInsideALoopCallbackNeedsAFiber(): void
     {

@@ -14,6 +14,7 @@ use KaririCode\Async\Exception\NullSentException;
 use KaririCode\Async\Exception\OutsideFiberException;
 use KaririCode\EventLoop\Contract\EventLoop;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -37,6 +38,7 @@ final class BufferedChannelTest extends TestCase
         });
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function invalidCapacityThrows(): void
     {
@@ -70,6 +72,7 @@ final class BufferedChannelTest extends TestCase
         $this->assertFalse($channel->tryReceive($value));
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function closePreventsFurtherSends(): void
     {
@@ -80,6 +83,7 @@ final class BufferedChannelTest extends TestCase
         $this->assertFalse($channel->trySend('nope'));
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function sendOnClosedChannelThrows(): void
     {

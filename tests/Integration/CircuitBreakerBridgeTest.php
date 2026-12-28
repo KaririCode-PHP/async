@@ -12,6 +12,7 @@ use KaririCode\AsyncPrimitives\Exception\TimeoutException;
 use KaririCode\Contract\Resilience\CallNotPermittedException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -61,6 +62,7 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertSame(['acquired', 'success'], $breaker->events);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aRejectedAdmissionCarriesTheBreakersRetryAfterAndSkipsTheOperation(): void
     {
@@ -80,6 +82,7 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertTrue($bridge->isOpen());
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aTimeoutIsRecordedOnceAndTheLateOutcomeIsDropped(): void
     {
@@ -128,6 +131,7 @@ final class CircuitBreakerBridgeTest extends TestCase
         return $outcome;
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function anInvalidTimeoutIsRefusedBeforeAPermitIsTaken(): void
     {
@@ -149,6 +153,7 @@ final class CircuitBreakerBridgeTest extends TestCase
         new CircuitBreakerBridge($breaker, new LoopDriver(), defaultTimeoutSeconds: 0.0);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function anOperationThatThrowsIsRecordedAsFailure(): void
     {
@@ -167,6 +172,7 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertSame(['acquired', 'failure: sync failure'], $breaker->events);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aTimeoutBeforeTheOperationStartsSkipsIt(): void
     {

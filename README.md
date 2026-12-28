@@ -489,7 +489,7 @@ by version and SHA-256, then run the commands below.
 composer install     # the runtime dependencies, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the suites, mutation
-composer security    # validate, audit of both locks, secret scan
+composer security    # validate, audit of both locks, secret scan, fail-closed tests
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ```
 

@@ -10,6 +10,7 @@ use KaririCode\Async\Exception\PromiseMisuseException;
 use KaririCode\Async\Exception\ResolvedWithItselfException;
 use KaririCode\Async\Exception\WaitWithoutLoopException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -87,6 +88,7 @@ final class PromiseTest extends TestCase
 
     // ── Resolution procedure §2.3 ────────────────────────────────
 
+    #[Group('fail-closed')]
     #[Test]
     public function resolvingWithSelfRejects(): void
     {
@@ -336,6 +338,7 @@ final class PromiseTest extends TestCase
         $this->assertSame('caught', $caught->wait());
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function waitingForAPendingPromiseWithoutALoopFailsAtOnce(): void
     {

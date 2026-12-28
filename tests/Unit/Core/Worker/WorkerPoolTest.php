@@ -14,6 +14,7 @@ use KaririCode\AsyncPrimitives\Core\Monitor\InMemoryMetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -69,6 +70,7 @@ final class WorkerPoolTest extends TestCase
         $this->assertSame([0, 10, 20, 30, 40], $results);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function shutdownRejectsNewSubmissions(): void
     {
@@ -125,6 +127,7 @@ final class WorkerPoolTest extends TestCase
         self::assertSame(7, $pool->totalCompleted);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function shutdownRejectsTheBacklog(): void
     {
@@ -156,6 +159,7 @@ final class WorkerPoolTest extends TestCase
         self::assertSame([1, 1, 2], [$pool->totalCompleted, $pool->totalFailed, $pool->totalSubmitted]);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function countsBelowOneAreRefused(): void
     {
@@ -204,6 +208,7 @@ final class WorkerPoolTest extends TestCase
         self::assertSame(17, $pool->totalCompleted);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aSubmissionRefusedAfterShutdownIsNotCounted(): void
     {

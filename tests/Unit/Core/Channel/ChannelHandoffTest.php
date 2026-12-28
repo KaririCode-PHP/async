@@ -17,6 +17,7 @@ use KaririCode\Async\Exception\OutsideFiberException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -79,6 +80,7 @@ final class ChannelHandoffTest extends TestCase
 
     /** @param \Closure(LoopDriver): Channel<mixed> $make */
     #[DataProvider('channels')]
+    #[Group('fail-closed')]
     #[Test]
     public function aSenderStillWaitingWhenTheChannelClosesIsTold(\Closure $make): void
     {
@@ -124,6 +126,7 @@ final class ChannelHandoffTest extends TestCase
 
     /** @param \Closure(LoopDriver): Channel<mixed> $make */
     #[DataProvider('channels')]
+    #[Group('fail-closed')]
     #[Test]
     public function nullCannotBeSent(\Closure $make): void
     {
@@ -139,6 +142,7 @@ final class ChannelHandoffTest extends TestCase
         }
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aFullBufferOutsideAFiberIsReportedNotWaitedFor(): void
     {
@@ -221,6 +225,7 @@ final class ChannelHandoffTest extends TestCase
         $loop->run();
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aBroadcastRefusesNullBeforeAnySubscriberGetsIt(): void
     {
@@ -257,6 +262,7 @@ final class ChannelHandoffTest extends TestCase
         (new \Fiber($body))->start();
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function sendingOnAClosedChannelIsReported(): void
     {

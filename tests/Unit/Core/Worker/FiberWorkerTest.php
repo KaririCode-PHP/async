@@ -12,6 +12,7 @@ use KaririCode\Async\Exception\WorkerCapacityException;
 use KaririCode\Async\Exception\WorkerMisuseException;
 use KaririCode\EventLoop\Contract\EventLoop;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -66,6 +67,7 @@ final class FiberWorkerTest extends TestCase
         $this->assertSame(PromiseState::Rejected, $promise->state);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function stopPreventsNewSubmissions(): void
     {
@@ -90,6 +92,7 @@ final class FiberWorkerTest extends TestCase
         $this->assertSame(WorkerStatus::Idle, $worker->status);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aConcurrencyBelowOneIsRefused(): void
     {
@@ -138,6 +141,7 @@ final class FiberWorkerTest extends TestCase
         self::assertSame([0, WorkerStatus::Stopped], [$worker->activeFibers, $worker->status]);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function sixteenFibersByDefault(): void
     {

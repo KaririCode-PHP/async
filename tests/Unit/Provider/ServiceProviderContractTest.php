@@ -20,6 +20,7 @@ use KaririCode\Contract\DI\ServiceProvider;
 use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -102,6 +103,7 @@ final class ServiceProviderContractTest extends TestCase
         self::assertSame($container->get(PromiseFactory::class), $promises);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aBindingThatIsNotAnEventLoopIsRefused(): void
     {
@@ -114,6 +116,7 @@ final class ServiceProviderContractTest extends TestCase
         $container->get(PromiseAggregator::class);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aTaskSchedulerBindingThatIsNotOneIsRefused(): void
     {
@@ -161,6 +164,7 @@ final class ServiceProviderContractTest extends TestCase
         self::assertSame([4, 64], [$configuration->maxWorkers, $configuration->broadcastBufferCapacity]);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aConfigurationCountBelowOneIsRefused(): void
     {
