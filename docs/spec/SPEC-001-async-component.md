@@ -268,7 +268,9 @@ settles.
 fibers each (16). `submit($task, $priority)` gives the task to the worker
 with the fewest fibers in flight. When every worker is full the task waits
 in a backlog, which a finished task — fulfilled or rejected — drains: by
-priority, `Critical` first, then in submission order.
+priority, `Critical` first, then in submission order. A task submitted while
+others wait MUST NOT start before a more urgent one, or an older one of its
+priority, even when a worker has a free slot.
 
 `shutdown()` rejects the backlog with 3032 and makes later `submit()`
 calls throw it; tasks in flight finish. `$totalSubmitted`,

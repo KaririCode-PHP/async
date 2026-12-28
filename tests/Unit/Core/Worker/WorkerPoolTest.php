@@ -127,6 +127,27 @@ final class WorkerPoolTest extends TestCase
         self::assertSame(7, $pool->totalCompleted);
     }
 
+    #[Test]
+    public function aNewTaskNeverOvertakesTheOnesThatWait(): void
+    {
+        $loop = new LoopDriver();
+        $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1);
+        $order = [];
+        $submit = static function (string $name, TaskPriority $priority) use ($pool, &$order): void {
+            $pool->submit(static function () use ($name, &$order): void {
+                $order[] = $name;
+            }, $priority);
+        };
+
+        $submit('first', TaskPriority::Normal);
+        $submit('waits, idle', TaskPriority::Idle);
+        $submit('waits, critical', TaskPriority::Critical);
+        $loop->defer(static fn() => $submit('new, idle', TaskPriority::Idle)); // the first one has ended: its slot is free
+        $loop->run();
+
+        self::assertSame(['first', 'waits, critical', 'waits, idle', 'new, idle'], $order);
+    }
+
     #[Group('fail-closed')]
     #[Test]
     public function shutdownRejectsTheBacklog(): void

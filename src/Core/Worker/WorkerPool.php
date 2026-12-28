@@ -16,7 +16,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * Limits how many tasks are in flight and runs the urgent ones first. It is a
  * fixed set of FiberWorkers: each task goes to the worker with the fewest
  * fibers in flight, and when every worker is full it waits in a backlog,
- * by priority and then in submission order, until a slot frees up.
+ * by priority and then in submission order, until a slot frees up. A new
+ * task never starts before a more urgent, or an equally urgent older one.
  *
  * ARFA 1.3: P3 (routes to the least-loaded worker), P5 (latency through an
  * optional MetricsCollector).
@@ -116,14 +117,10 @@ final class WorkerPool
         /** @var Deferred<TResult> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
 
-        $worker = $this->leastLoaded();
-
-        if ($worker->activeFibers < $this->maxFibersPerWorker) {
-            $this->dispatch(worker: $worker, task: $task, deferred: $deferred);
-        } else {
-            // The largest priority leaves first: Critical (0) before Idle (4), then the earliest submitted
-            $this->backlog->insert(new WorkerTask(callable: $task, deferred: $deferred, priority: $priority), [-$priority->value, -++$this->backlogSequence]);
-        }
+        // Every task goes through the backlog, so none overtakes one that waits, not even when a slot has just become free.
+        // The largest priority leaves first: Critical (0) before Idle (4), then the earliest submitted
+        $this->backlog->insert(new WorkerTask(callable: $task, deferred: $deferred, priority: $priority), [-$priority->value, -++$this->backlogSequence]);
+        $this->drainBacklog();
 
         return $deferred->promise;
     }

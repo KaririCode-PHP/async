@@ -17,6 +17,10 @@ follows [Semantic Versioning](https://semver.org/).
   catch the exception in the fiber or set `$loop->handleErrorsWith()`.
 - A fiber that left `wait()` because something else was thrown into it is no
   longer resumed when the promise settles later.
+- A busy `WorkerPool` started new tasks before the ones that waited, whatever
+  their priority: a task submitted just after another one had ended took its
+  slot. While new tasks kept coming, an urgent one could wait without end. The
+  pool now always starts the most urgent task it has, and of those the oldest.
 
 ### Changed
 
