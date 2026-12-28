@@ -30,10 +30,10 @@
     },
     "require": {
         "php": "^8.4",
-        "kariricode/async-primitives": "^5.0",
+        "kariricode/async-primitives": "^5.2",
         "kariricode/contract": "^2.16",
-        "kariricode/eventloop": "^6.0",
-        "kariricode/exception": "^2.0.2",
+        "kariricode/eventloop": "^6.1",
+        "kariricode/exception": "^3.0",
         "psr/clock": "^1.0"
     },
     "suggest": {
@@ -67,7 +67,7 @@
                 "version": "5.0",
                 "level": 1
             },
-            "spec": "4.8.1",
+            "spec": "4.11.0",
             "error-code-range": "AS 3000–3049",
             "providers": [
                 "KaririCode\\Async\\Provider\\AsyncServiceProvider"

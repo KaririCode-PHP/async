@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-28
+
 ### Fixed
 
 - An exception that left a fiber of your own after `Promise::wait()` was lost:
@@ -42,17 +44,22 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Requires kariricode/eventloop ^6.1, whose loop can run again after an
-  exception. An `every()` task that fails without a handler now goes on in the
-  next `run()`; with eventloop 6.0.1 and older it was lost, and the loop could
-  use a whole core and never return.
-- The tests that expect a refusal form the `fail-closed` group, which
-  `composer security` runs.
-- Adopt KaririCode DevKit 1.14.0 and its first-party cognitive
-  complexity rule (Specification 4.10.1, E-099), retaining the method ceiling
-  of 15, Eris and the locked optional-integration PSR interfaces.
-- Verify both CI installers against their pinned signed tag, source commit,
-  PHAR digest and attestation.
+- **`kariricode/exception` ^3.0 is required.** 2.x is no longer accepted, because its support ends.
+  Exception 3.0 changes no class, family, code or message of the exceptions of this package. Only code that
+  uses `InvalidCodeBlockException`, `InvalidErrorCodeTableException` or `InvalidFailureException` of
+  `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
+  built by a named constructor. See its
+  [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
+- Requires kariricode/eventloop ^6.1 and kariricode/async-primitives ^5.2, the first versions for
+  Exception 3. The loop of eventloop 6.1 can run again after an exception, so an `every()` task that fails
+  without a handler now goes on in the next `run()`; with eventloop 6.0.1 and older it was lost, and the
+  loop could use a whole core and never return.
+- For the development of this package only: the tests that expect a refusal form the `fail-closed` group, which
+  `composer security` runs, and the cognitive complexity of a method is at most 15 by the rule of DevKit
+  (Specification 4.10.1, E-099).
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
 
 ### Documentation
 
