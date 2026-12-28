@@ -110,7 +110,8 @@ interface Promise extends PromisePort
      *
      * @return TValue
      *
-     * @throws \Throwable Rejection reason.
+     * @throws \Throwable Rejection reason; in {main}, where wait() runs the loop, also what
+     *                    another callback throws when the loop has no error handler.
      */
     public function wait(): mixed;
 

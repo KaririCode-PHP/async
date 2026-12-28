@@ -22,7 +22,10 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * ARFA 1.3: P3 (routes to the least-loaded worker), P5 (latency through an
  * optional MetricsCollector).
  *
- * Preconditions: after shutdown(), submit() throws WorkerMisuseException
+ * Preconditions: a task holds its slot until its function returns or throws:
+ * call wait() in it instead of returning a pending promise, and do not let it
+ * wait for another task of the same pool, because when such tasks hold every
+ * slot none goes on. After shutdown(), submit() throws WorkerMisuseException
  * (3032) and the backlog's promises are rejected with it; tasks in flight
  * finish. Latency is reported in milliseconds under async.worker.task.
  *

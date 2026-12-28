@@ -409,10 +409,14 @@ declared one.
 - Everything runs on one thread and one loop: tasks interleave only where a fiber suspends, not in parallel: CPU-bound work blocks every other task.
 - A promise cannot be cancelled. When the time limit of `CircuitBreakerBridge` passes, its promise rejects and the operation goes on. The limit does not apply to an operation that blocks: it ends late and counts as a success ([SPEC-001](docs/spec/SPEC-001-async-component.md)).
 - A rejection that nobody handles is dropped without a report: add `catch()` to a promise whose failure matters ([ADR-001](docs/adr/ADR-001-independent-promise.md)).
+- `resolve()` with a promise that is still pending does not settle yours yet: until that promise settles, a later `resolve()` or `reject()` still counts, where Promises/A+ would ignore it.
 - The backlog of a `WorkerPool` has no size limit, and its tasks are lost with the process.
+- A worker or pool counts a task until its function returns. A task that returns a pending promise frees its slot at once, and the limit does not hold for that operation: call `wait()` inside the task.
+- A task that waits for another task of the same pool keeps its slot meanwhile. When such tasks hold every slot, none of them goes on.
 - `CronScheduler` does not run a minute that it missed, and every process that starts one runs the tasks ([ADR-007](docs/adr/ADR-007-cron-expressions.md)).
 - A worker-pool task that waits forever keeps its slot; the pool does not time it out ([ADR-004](docs/adr/ADR-004-worker-pool-strategy.md)).
 - A closed channel never reopens, so a retry policy must not retry a send to it ([ADR-005](docs/adr/ADR-005-exceptions-and-the-as-block.md)).
+- A pending promise keeps every handler added to it, and a `BroadcastChannel` every subscriber until you close or unsubscribe it. In a process that runs for long, do not race each job against one promise that stays pending.
 - A promise that can never settle makes `wait()` in the main script throw instead of hanging ([ADR-006](docs/adr/ADR-006-waiting-and-errors-on-eventloop-4-2.md)).
 
 ## Errors

@@ -78,6 +78,10 @@ A promise is `Pending`, then `Fulfilled` with a value or `Rejected` with a
 `Throwable`, once. Later calls of `resolve()` and `reject()` MUST be
 ignored. `$state` reads the state.
 
+A promise resolved with one that is still pending (§3.2) is `Pending` itself:
+until the other settles, a later `resolve()` or `reject()` decides its outcome.
+Promises/A+ §2.3.2.1 would ignore that call.
+
 ### 3.2 Resolution (Promises/A+ §2.3)
 
 `resolve($value)` on a pending promise:
@@ -129,6 +133,10 @@ promise settle. An exception that leaves it MUST reach the loop: its error
 handler (`EventLoop::handleErrorsWith()`), or the caller of `run()`. A wait
 that ended without the promise, because the loop stopped (2003) or because
 something else threw into it, is not resumed when the promise settles.
+
+In `{main}` it is `wait()` that runs the loop. What a callback of the loop throws
+without an error handler therefore leaves `wait()`, although the promise is still
+pending; `{main}` MAY wait for it again.
 
 ### 3.5 Factories
 
@@ -236,7 +244,8 @@ the value to each subscriber with `trySend()` and returns how many took
 it: a subscriber whose buffer is full misses it. Null is refused before any
 subscriber sees it (3022). A subscriber closed by its owner is dropped at
 the next `send()`; `unsubscribe()` drops and closes one, and ignores a
-channel that is not a subscriber. `close()` closes every subscriber;
+channel that is not a subscriber. One that its owner only forgets stays, with
+the values in its buffer. `close()` closes every subscriber;
 `send()` and `subscribe()` after it throw 3020.
 
 ### 6.5 ChannelIterator
@@ -253,6 +262,9 @@ until the channel is closed and drained, keyed 0, 1, 2… It waits like
 default, 1 or more: 3002) and starts the task in a fiber of its own on the
 next tick; the promise settles with the task's result or failure. A task
 MAY wait on channels, promises and loop suspensions while other tasks run.
+Its slot is free again when its function returns or throws. A pending promise
+that it returns holds no slot: to count the operation too, the task calls
+`wait()`.
 Past the limit `submit()` throws `WorkerCapacityException` (3030); after
 `stop()` it throws `WorkerMisuseException` (3032), and tasks in flight
 finish.
@@ -270,7 +282,8 @@ with the fewest fibers in flight. When every worker is full the task waits
 in a backlog, which a finished task — fulfilled or rejected — drains: by
 priority, `Critical` first, then in submission order. A task submitted while
 others wait MUST NOT start before a more urgent one, or an older one of its
-priority, even when a worker has a free slot.
+priority, even when a worker has a free slot. A task that waits for another task
+of the same pool keeps its slot: when such tasks hold every slot, none goes on.
 
 `shutdown()` rejects the backlog with 3032 and makes later `submit()`
 calls throw it; tasks in flight finish. `$totalSubmitted`,
@@ -447,6 +460,9 @@ kariricode/async-primitives' `TimeoutException`, the breaker's
 - **Cancellation.** kariricode/eventloop's cancellation tokens are not
   threaded through promises, workers or schedulers: a promise cannot be
   cancelled, and a timed-out operation is not interrupted.
+- **Kept handlers.** A pending promise keeps every handler added to it. A process
+  that runs for long and races each job against one promise that stays pending
+  keeps the result of every job.
 - **One thread.** A task that blocks without waiting on the loop (CPU work,
   blocking I/O) stalls every fiber.
 - **Units.** Durations are float seconds, as in kariricode/eventloop;

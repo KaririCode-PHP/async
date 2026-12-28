@@ -21,11 +21,13 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * they run after the current code even when the promise is already
  * settled.
  *
- * Preconditions: settles once, later settlements being ignored; handlers are
- * deferred to the loop, or run synchronously without one. wait() follows the
- * contract: a fiber parks, {main} runs the loop (not from inside a loop
- * callback), and without a loop a pending promise cannot be waited for
- * (3015). A rejection nobody handles is dropped silently.
+ * Preconditions: settles once, later settlements being ignored; resolved with
+ * a promise that is still pending it is not settled yet, and a later resolve()
+ * or reject() still counts (§2.3.2.1 would ignore it). Handlers are deferred to
+ * the loop, or run synchronously without one; a pending promise keeps all of
+ * them. wait() follows the contract: a fiber parks, {main} runs the loop (not
+ * from inside a loop callback), and without a loop a pending promise cannot be
+ * waited for (3015). A rejection nobody handles is dropped silently.
  *
  * Thread-safety: bound to one loop: settle it and wait() on it from that
  * loop's fibers.

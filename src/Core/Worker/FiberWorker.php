@@ -22,7 +22,9 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * Preconditions: at most maxConcurrentFibers tasks are in flight, counted
  * from submit() until the task ends, so a burst in one tick is capped too:
  * submit() beyond that throws WorkerCapacityException (3030) instead of
- * queueing — WorkerPool adds a backlog. After stop(), submit() throws
+ * queueing — WorkerPool adds a backlog. A task ends when its function returns
+ * or throws: a pending promise that it returns holds no slot, so call wait()
+ * in the task to count that operation too. After stop(), submit() throws
  * WorkerMisuseException (3032); tasks in flight finish. A task that waits
  * forever keeps its slot.
  *

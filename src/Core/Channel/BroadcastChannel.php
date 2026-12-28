@@ -16,7 +16,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * Preconditions: send() returns how many subscribers took the value —
  * compare with subscriberCount to detect drops; null is refused (3022);
  * send() and subscribe() after close() throw 3020. A closed subscriber is
- * dropped at the next send().
+ * dropped at the next send(); one that is only forgotten stays, so close or
+ * unsubscribe it.
  *
  * Thread-safety: one loop; each subscriber receives in its own fiber.
  *

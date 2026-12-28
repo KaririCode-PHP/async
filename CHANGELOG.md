@@ -58,6 +58,10 @@ follows [Semantic Versioning](https://semver.org/).
 
 - The README opens with what the library is for, its use cases and its feature
   families (Specification 4.11.0 §17.2, E-101).
+- README, SPEC-001 and the docblocks name more limits: a task that returns a
+  pending promise, tasks that wait for each other in one pool, `resolve()` with a
+  promise that is still pending, handlers and subscribers that are kept, and a
+  `wait()` in the main script when another callback fails.
 - `WorkerMisuseException` names `shutdown()` for the pool.
 
 ## [6.1.1] - 2026-12-20
