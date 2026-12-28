@@ -42,6 +42,10 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Requires kariricode/eventloop ^6.1, whose loop can run again after an
+  exception. An `every()` task that fails without a handler now goes on in the
+  next `run()`; with eventloop 6.0.1 and older it was lost, and the loop could
+  use a whole core and never return.
 - The tests that expect a refusal form the `fail-closed` group, which
   `composer security` runs.
 - Adopt KaririCode DevKit 1.14.0 and its first-party cognitive
@@ -54,9 +58,7 @@ follows [Semantic Versioning](https://semver.org/).
 
 - The README opens with what the library is for, its use cases and its feature
   families (Specification 4.11.0 §17.2, E-101).
-- The README says with which kariricode/eventloop releases an `every()` task
-  goes on after `run()` rethrew its failure, and `WorkerMisuseException` names
-  `shutdown()` for the pool.
+- `WorkerMisuseException` names `shutdown()` for the pool.
 
 ## [6.1.1] - 2026-12-20
 

@@ -299,8 +299,7 @@ none starves. Each batch takes one deferred callback.
 or are rethrown to the loop, which hands them to its error handler
 (`EventLoop::handleErrorsWith()`) or rethrows them from `run()`. With either
 handler, a failing `every()` task keeps its schedule. After `run()` rethrows,
-it keeps it with an eventloop release that keeps a failing timer;
-kariricode/eventloop 6.0.1 and older lose the task.
+it keeps it too, and the next `run()` goes on with it.
 
 `$pendingCount` counts the tasks queued, delayed or recurring that have not
 started; a recurring task counts until it is cancelled. Descriptor ids are
