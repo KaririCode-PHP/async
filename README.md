@@ -344,6 +344,10 @@ when both day fields are restricted either may match (Vixie cron); `*/2` counts
 as restricted. Names such as `MON` and numbers of more than nine digits are
 refused (3040); a date that never comes, such as 30 February, is accepted.
 
+The scheduler reads the clock at the start of each minute, which is when a due
+task starts, and every `pollIntervalSeconds` in between (1 by default, at most
+60).
+
 ## Integrations
 
 | Class | Runs through promises |

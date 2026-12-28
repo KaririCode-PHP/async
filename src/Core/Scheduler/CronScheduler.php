@@ -13,21 +13,21 @@ use KaririCode\EventLoop\Contract\EventLoop;
 use Psr\Clock\ClockInterface;
 
 /**
- * Runs tasks on five-field cron expressions, evaluated in UTC: a repeating
- * timer reads the clock every pollIntervalSeconds and, once per minute,
- * runs the tasks whose expression matches that minute.
+ * Runs tasks on five-field cron expressions, evaluated in UTC: it reads the
+ * clock every pollIntervalSeconds and at the start of each minute, and runs
+ * the tasks whose expression matches a minute the first time it sees it.
  *
  * Preconditions: an invalid expression throws InvalidConfigurationException
  * (3040) from register() (CronExpression lists the syntax); the poll
- * interval is above 0 and at most 60 seconds (3002), or minutes would be
- * skipped; call start() and run the loop. A task runs at most once per
- * minute, and a minute the loop was too busy to poll is not caught up.
+ * interval is above 0 and at most 60 seconds (3002); call start() and run
+ * the loop. A task runs at most once per minute, and a minute the loop was
+ * too busy to poll is not caught up.
  *
  * Thread-safety: one scheduler per loop; tasks run from that loop.
  *
- * Side effects: start() registers a repeating timer on the event loop; due
- * tasks run in deferred callbacks, and their failures go to onError or the
- * loop's error handler.
+ * Side effects: start() registers a timer on the event loop, and each poll
+ * the next one; due tasks run in deferred callbacks, and their failures go
+ * to onError or the loop's error handler.
  *
  * Example:
  *
@@ -127,7 +127,7 @@ final class CronScheduler
             return;
         }
 
-        $this->tickCallbackId = $this->loop->repeat($this->pollIntervalSeconds, fn() => $this->tick());
+        $this->tickCallbackId = $this->loop->delay($this->secondsToNextTick($this->now()), $this->tick(...));
     }
 
     public function stop(): void
@@ -144,7 +144,30 @@ final class CronScheduler
 
     private function tick(): void
     {
-        $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+        $seconds = $this->pollIntervalSeconds;
+
+        try {
+            $now = $this->now();
+            $seconds = $this->secondsToNextTick($now);
+            $this->runDue($now);
+        } finally {
+            $this->tickCallbackId = $this->loop->delay($seconds, $this->tick(...)); // also when the clock failed
+        }
+    }
+
+    private function now(): \DateTimeImmutable
+    {
+        return $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    /** By the clock, and when the next minute starts at the latest: timers that fire late never add up to a skipped minute. */
+    private function secondsToNextTick(\DateTimeImmutable $now): float
+    {
+        return min($this->pollIntervalSeconds, 60.0 - (float) $now->format('s.u'));
+    }
+
+    private function runDue(\DateTimeImmutable $now): void
+    {
         $minute = intdiv($now->getTimestamp(), 60);
 
         if ($minute === $this->lastMinute) {

@@ -310,12 +310,15 @@ started; a recurring task counts until it is cancelled. Descriptor ids are
 
 `register($expression, $task)` validates the expression (3040) and returns
 a descriptor (`cron-1`, `cron-2`…); `unregister()` removes it. `start()`
-registers one repeating timer of `pollIntervalSeconds` (above 0 and at most
-60: 3002), and `stop()` cancels it; both are idempotent. Each poll reads the
-PSR-20 clock in UTC, and once per minute since the epoch runs the tasks
-whose expression matches, each in a deferred callback. A minute in which
-no poll ran is not caught up. Failures go to `onError` or the loop, as in
-§8.1.
+plans the first poll and `stop()` cancels the one that is planned; both are
+idempotent. Each poll reads the PSR-20 clock in UTC, and once per minute since
+the epoch runs the tasks whose expression matches, each in a deferred callback.
+It then plans the next poll by that clock: after `pollIntervalSeconds` (above 0
+and at most 60: 3002), or at the start of the next minute if that is earlier. So
+timers that fire a little late MUST NOT add up to a skipped minute. A minute in
+which no poll ran, because the loop was blocked, is not caught up. Failures go
+to `onError` or the loop, as in §8.1; when the clock fails, its exception goes
+to the loop and the next poll is planned all the same.
 
 ### 8.3 CronExpression
 
@@ -434,8 +437,8 @@ kariricode/async-primitives' `TimeoutException`, the breaker's
 | Method | Used by |
 |---|---|
 | `defer()` | promise handlers, `Promise::defer()`, worker task starts, scheduler batches, cron tasks, bridges |
-| `delay()` | `Promise::delay()`, `TaskScheduler::delay()`, the breaker's timeout |
-| `repeat()` | `TaskScheduler::every()`, the cron poll |
+| `delay()` | `Promise::delay()`, `TaskScheduler::delay()`, the cron poll, the breaker's timeout |
+| `repeat()` | `TaskScheduler::every()` |
 | `queue()` | the end of a `Promise::wait()`, the latency of a pool task, the outcome recorded on a breaker |
 | `cancel()` | `TaskScheduler::cancel()`, `CronScheduler::stop()`, the breaker's timeout |
 | `createSuspension()` | `Promise::wait()` |

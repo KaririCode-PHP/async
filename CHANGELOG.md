@@ -32,6 +32,11 @@ follows [Semantic Versioning](https://semver.org/).
   time limit did not apply. `CacheIntegration::remember()` tried to store the
   promise that its function returned. Both now wait for any object with a
   `then()` method.
+- `CronScheduler` could skip a minute although the loop was free: it planned
+  each poll from the one before, so small delays added up, and with a
+  `pollIntervalSeconds` of 60 a minute was lost now and then. It now plans each
+  poll from the clock and reads it at the start of every minute. A due task
+  starts then, no longer up to `pollIntervalSeconds` later.
 - A cron field refuses numbers of more than nine digits (3040). A longer step was
   accepted before, and a number of 309 digits or more was read as 0.
 

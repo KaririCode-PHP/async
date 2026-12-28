@@ -10,12 +10,14 @@ use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Exception\InvalidCronExpressionException;
 use KaririCode\Async\Exception\InvalidSettingException;
 use KaririCode\Async\Tests\Fixture\ManualClock;
+use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
 
 #[CoversClass(CronScheduler::class)]
 #[CoversClass(CronExpression::class)]
@@ -165,6 +167,69 @@ final class CronSchedulerTest extends TestCase
         $loop->run();
 
         $this->expectNotToPerformAssertions();
+    }
+
+    #[Test]
+    public function timersThatAreLateDoNotAddUpToASkippedMinute(): void
+    {
+        $clock = new ManualClock('2026-11-27 00:00:59+00:00');
+        $timer = static fn(): null => null;
+        $due = 0.0;
+        $loop = $this->createStub(EventLoop::class);
+
+        foreach (['delay', 'repeat'] as $method) {
+            $loop->method($method)->willReturnCallback(static function (float $seconds, callable $callback) use (&$timer, &$due): string {
+                [$due, $timer] = [$seconds, $callback(...)];
+
+                return 'timer';
+            });
+        }
+
+        $loop->method('defer')->willReturnCallback(static function (callable $callback): string {
+            $callback();
+
+            return 'deferred';
+        });
+        $cron = new CronScheduler($loop, pollIntervalSeconds: 60.0, clock: $clock);
+        $minutes = [];
+        $cron->register('* * * * *', static function () use (&$minutes, $clock): void {
+            $minutes[] = $clock->now()->format('H:i');
+        });
+        $cron->start();
+
+        for ($poll = 0; $poll < 25; ++$poll) {
+            $clock->advance($due + 0.05); // each timer fires 50 ms late
+            $timer();
+        }
+
+        self::assertSame(array_map(static fn(int $minute): string => \sprintf('00:%02d', $minute), range(1, 25)), $minutes);
+    }
+
+    #[Test]
+    public function aPollThatFailsDoesNotEndTheSchedule(): void
+    {
+        $clock = new class implements ClockInterface {
+            public int $readings = 0;
+
+            public function now(): \DateTimeImmutable
+            {
+                return ++$this->readings === 3 ? throw new \RuntimeException('no time') : new \DateTimeImmutable('2026-11-27 12:30:00+00:00');
+            }
+        };
+        $loop = new LoopDriver();
+        $reported = [];
+        $loop->handleErrorsWith(static function (\Throwable $error) use (&$reported): void {
+            $reported[] = $error->getMessage();
+        });
+        $cron = new CronScheduler($loop, pollIntervalSeconds: 0.001, clock: $clock);
+        $cron->register('31 12 * * *', static fn(): null => null);
+
+        $cron->start();
+        $loop->delay(0.05, static fn() => $cron->stop());
+        $loop->run();
+
+        self::assertSame(['no time'], $reported);
+        self::assertGreaterThan(3, $clock->readings, 'the polls went on');
     }
 
     #[Test]
