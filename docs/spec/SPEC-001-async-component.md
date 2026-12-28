@@ -323,10 +323,12 @@ Five fields separated by spaces: minute (0–59), hour (0–23), day of month
 (1–31), month (1–12), day of week (0–7, where 0 and 7 are Sunday). Each
 field is a comma-separated list of `*`, `a`, `a-b`, `*/n`, `a-b/n` and
 `a/n` (from `a` to the end of the field). Names (`MON`, `JAN`), a sixth
-field, values out of range, ranges that go down and steps of 0 throw 3040
-with the field named. As in Vixie cron, when both day fields are restricted
-a day matches if either does. `matches($moment)` reads `$moment` in its own
-time zone.
+field, values out of range, numbers of more than nine digits, ranges that go
+down and steps of 0 throw 3040 with the field named. A date that never comes,
+such as 30 February, is accepted and matches no moment. As in Vixie cron, when
+both day fields are restricted a day matches if either does; a field is
+restricted when it is anything but `*`, so `*/2` is. `matches($moment)` reads
+`$moment` in its own time zone.
 
 ## 9. Integrations (ADR-008)
 

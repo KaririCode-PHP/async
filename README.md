@@ -340,8 +340,9 @@ var_dump($weekdayMornings->matches(new \DateTimeImmutable('2026-11-27 07:30', ne
 
 Each field takes `*`, numbers, ranges `a-b`, steps `*/n`, `a-b/n` and
 `a/n`, and comma lists; day of week runs 0–7 with 0 and 7 for Sunday, and
-when both day fields are restricted either may match (Vixie cron). Names
-such as `MON` are refused (3040).
+when both day fields are restricted either may match (Vixie cron); `*/2` counts
+as restricted. Names such as `MON` and numbers of more than nine digits are
+refused (3040); a date that never comes, such as 30 February, is accepted.
 
 ## Integrations
 

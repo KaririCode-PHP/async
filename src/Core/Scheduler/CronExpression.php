@@ -15,8 +15,10 @@ use KaririCode\Async\Exception\InvalidCronExpressionException;
  * day of week are restricted, a day matches if either one does.
  *
  * Preconditions: every field is valid; anything else — a sixth field, a
- * name such as MON, a value out of range, a range that goes down, a step
- * of 0 — throws InvalidConfigurationException (3040) with the field named.
+ * name such as MON, a value out of range, a number of ten digits or more, a
+ * range that goes down, a step of 0 — throws InvalidConfigurationException
+ * (3040) with the field named. A date that never comes, such as 30 February,
+ * is accepted.
  *
  * Thread-safety: immutable.
  *
@@ -126,7 +128,8 @@ final readonly class CronExpression
      */
     private function segment(string $segment, string $name, int $min, int $max): array
     {
-        if (preg_match('/\A(?:(\*)|(\d+)(?:-(\d+))?)(?:\/(\d+))?\z/', $segment, $match, \PREG_UNMATCHED_AS_NULL) !== 1) {
+        // Nine digits fit an int on every platform; a longer number could turn into another one
+        if (preg_match('/\A(?:(\*)|(\d{1,9})(?:-(\d{1,9}))?)(?:\/(\d{1,9}))?\z/', $segment, $match, \PREG_UNMATCHED_AS_NULL) !== 1) {
             throw InvalidCronExpressionException::fieldSyntax(expression: $this->expression, field: $name);
         }
 
@@ -153,7 +156,7 @@ final readonly class CronExpression
         return $values;
     }
 
-    /** Digits the pattern matched, so the conversion cannot fail. */
+    /** At most nine digits, as the pattern matched them, so the conversion is exact. */
     private static function number(string $digits): int
     {
         return (int) $digits;

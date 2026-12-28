@@ -48,6 +48,8 @@ final class CronExpressionTest extends TestCase
         yield 'both day fields: neither matches' => ['0 9 1 * 1', '2026-11-27 09:00', false];
         yield 'leading zeros' => ['05 09 * * *', '2026-11-27 09:05', true];
         yield 'extra spaces' => ['  0   9 * *  * ', '2026-11-27 09:00', true];
+        yield 'nine digits' => ['000000005 * * * *', '2026-11-27 09:05', true];
+        yield 'a step of nine digits' => ['*/999999999 * * * *', '2026-11-27 09:01', false];
     }
 
     #[DataProvider('moments')]
@@ -88,6 +90,10 @@ final class CronExpressionTest extends TestCase
         yield 'a negative number' => ['-1 * * * *', 'minute', 'takes *, numbers'];
         yield 'a step of a step' => ['*/5/2 * * * *', 'minute', 'takes *, numbers'];
         yield 'a question mark' => ['0 0 ? * *', 'day of month', 'takes *, numbers'];
+        yield 'ten digits' => ['0000000005 * * * *', 'minute', 'up to nine digits'];
+        yield 'a range that ends in ten digits' => ['0 0-0000000005 * * *', 'hour', 'up to nine digits'];
+        yield 'a step of ten digits' => ['0 0 */0000000005 * *', 'day of month', 'up to nine digits'];
+        yield 'more digits than a float holds' => [str_repeat('9', 400) . ' * * * *', 'minute', 'up to nine digits'];
     }
 
     #[DataProvider('invalidExpressions')]

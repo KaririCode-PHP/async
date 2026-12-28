@@ -32,6 +32,8 @@ follows [Semantic Versioning](https://semver.org/).
   time limit did not apply. `CacheIntegration::remember()` tried to store the
   promise that its function returned. Both now wait for any object with a
   `then()` method.
+- A cron field refuses numbers of more than nine digits (3040). A longer step was
+  accepted before, and a number of 309 digits or more was read as 0.
 
 ### Changed
 
