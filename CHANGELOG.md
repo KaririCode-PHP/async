@@ -21,6 +21,12 @@ follows [Semantic Versioning](https://semver.org/).
   their priority: a task submitted just after another one had ended took its
   slot. While new tasks kept coming, an urgent one could wait without end. The
   pool now always starts the most urgent task it has, and of those the oldest.
+- A metrics collector that threw once stopped a `WorkerPool`: the promise of
+  the task stayed pending, and the tasks that waited did not start. A circuit
+  breaker that threw as it recorded an outcome left the promise of
+  `CircuitBreakerBridge` pending in the same way. The outcome now arrives in
+  both cases, and the exception goes to the loop's error handler, or out of
+  `run()` when there is none.
 
 ### Changed
 

@@ -10,6 +10,7 @@ use KaririCode\Async\Enum\PromiseState;
 use KaririCode\Async\Enum\TaskPriority;
 use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Exception\WorkerMisuseException;
+use KaririCode\AsyncPrimitives\Contract\MetricsCollector;
 use KaririCode\AsyncPrimitives\Core\Monitor\InMemoryMetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopDriver;
@@ -178,6 +179,28 @@ final class WorkerPoolTest extends TestCase
 
         self::assertSame(2, $metrics->tracker('async.worker.task')?->count());
         self::assertSame([1, 1, 2], [$pool->totalCompleted, $pool->totalFailed, $pool->totalSubmitted]);
+    }
+
+    #[Test]
+    public function aCollectorThatThrowsHoldsUpNeitherTheResultsNorTheBacklog(): void
+    {
+        $loop = new LoopDriver();
+        $reported = [];
+        $loop->handleErrorsWith(static function (\Throwable $error) use (&$reported): void {
+            $reported[] = $error->getMessage();
+        });
+        $metrics = $this->createStub(MetricsCollector::class);
+        $metrics->method('recordLatency')->willThrowException(new \RuntimeException('no metrics today'));
+        $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1, metrics: $metrics);
+
+        $first = $pool->submit(static fn(): string => 'first');
+        $failed = $pool->submit(static fn(): never => throw new \DomainException('the task failed'));
+        $last = $pool->submit(static fn(): string => 'last');
+        $loop->run();
+
+        self::assertSame([PromiseState::Fulfilled, PromiseState::Rejected, PromiseState::Fulfilled], [$first->state, $failed->state, $last->state]);
+        self::assertSame(0, $pool->backlogSize);
+        self::assertSame(['no metrics today', 'no metrics today', 'no metrics today'], $reported, 'the loop hears of it');
     }
 
     #[Group('fail-closed')]

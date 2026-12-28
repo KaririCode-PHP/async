@@ -276,7 +276,8 @@ priority, even when a worker has a free slot.
 calls throw it; tasks in flight finish. `$totalSubmitted`,
 `$totalCompleted`, `$totalFailed` and `$backlogSize` count the work, and an
 optional `MetricsCollector` receives each task's latency, in milliseconds,
-as `async.worker.task`.
+as `async.worker.task`. A collector that throws MUST NOT hold up a result or
+the backlog: its exception goes to the loop, as in §8.1 without `onError`.
 
 ## 8. Scheduling
 
@@ -365,7 +366,9 @@ Runs an operation, synchronous or returning a promise, under a
    failure; the timeout firing first records a failure and rejects with
    kariricode/async-primitives' `TimeoutException`. The permit is settled
    exactly once; an outcome after the timeout is dropped, and an operation
-   whose turn comes after the timeout does not run.
+   whose turn comes after the timeout does not run. A breaker that throws as
+   it records MUST NOT keep the outcome from the promise: its exception goes
+   to the loop, as in §8.1 without `onError`.
 
 `isOpen()` is advisory: admission is the permit's.
 
@@ -429,7 +432,7 @@ kariricode/async-primitives' `TimeoutException`, the breaker's
 | `defer()` | promise handlers, `Promise::defer()`, worker task starts, scheduler batches, cron tasks, bridges |
 | `delay()` | `Promise::delay()`, `TaskScheduler::delay()`, the breaker's timeout |
 | `repeat()` | `TaskScheduler::every()`, the cron poll |
-| `queue()` | the end of a `Promise::wait()` |
+| `queue()` | the end of a `Promise::wait()`, the latency of a pool task, the outcome recorded on a breaker |
 | `cancel()` | `TaskScheduler::cancel()`, `CronScheduler::stop()`, the breaker's timeout |
 | `createSuspension()` | `Promise::wait()` |
 

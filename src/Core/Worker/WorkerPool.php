@@ -29,7 +29,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * Thread-safety: one pool per loop; its workers are fibers of that loop.
  *
  * Side effects: hands tasks to its fiber workers, keeps submitted, completed
- * and failed totals, and reports task latency to its metrics collector.
+ * and failed totals, and reports task latency to its metrics collector. What
+ * the collector throws goes to the loop's error handler, or out of run().
  *
  * Example:
  *
@@ -203,10 +204,20 @@ final class WorkerPool
 
     // ── Metrics ──────────────────────────────────────────────────────────
 
-    /** @param int $start hrtime(true) when the task was dispatched, in nanoseconds */
+    /**
+     * Reports in a microtask, outside the promise handler that calls it: what the collector throws goes to the loop,
+     * and neither the outcome of the task nor the backlog waits for it.
+     *
+     * @param int $start hrtime(true) when the task was dispatched, in nanoseconds
+     */
     private function recordLatency(int $start): void
     {
-        $this->metrics?->recordLatency('async.worker.task', (float) ((int) hrtime(true) - $start) / 1e6);
+        $metrics = $this->metrics;
+
+        if ($metrics !== null) {
+            $milliseconds = (float) ((int) hrtime(true) - $start) / 1e6;
+            $this->loop->queue(static fn() => $metrics->recordLatency('async.worker.task', $milliseconds));
+        }
     }
 
     /** @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored; Psalm 6 reads a virtual hooked property as one the constructor must set (E-077) */

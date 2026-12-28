@@ -285,7 +285,8 @@ echo implode(' ', $ran), "\n"; // a b d c: a and b take the two slots; Critical 
 
 `shutdown()` rejects the backlog and refuses new tasks (3032); tasks in
 flight finish. A `MetricsCollector` from kariricode/async-primitives,
-passed as `metrics:`, receives each task's latency as `async.worker.task`.
+passed as `metrics:`, receives each task's latency as `async.worker.task`. If
+it throws, the task's result still arrives, and the loop gets the exception.
 
 ## Scheduling
 
@@ -366,7 +367,8 @@ The bridge takes a permit before the operation and settles it once: a
 success when the value or the returned promise fulfils, a failure when it
 throws, rejects or the timeout fires first. While the circuit is open the
 promise rejects with the breaker's `CallNotPermittedException` and the
-operation does not run.
+operation does not run. If the breaker throws as it records the outcome, the
+promise settles all the same, and the loop gets the exception.
 
 ## Service provider
 

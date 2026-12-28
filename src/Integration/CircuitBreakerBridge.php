@@ -35,7 +35,9 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * are dropped, never recorded twice.
  *
  * Side effects: schedules a timer and a deferred callback on the loop and
- * records outcomes on the breaker.
+ * records outcomes on the breaker. When the breaker throws as it records, the
+ * promise settles all the same, and the exception goes to the loop's error
+ * handler, or out of run().
  *
  * Example:
  *
@@ -104,16 +106,17 @@ final class CircuitBreakerBridge
         $settled = false;
         $timerId = null;
 
-        // Record on the breaker and settle the promise, once, whichever outcome comes first
+        // Record on the breaker and settle the promise, once, whichever outcome comes first. The breaker records in a
+        // microtask, outside a promise handler that may call this: what it throws goes to the loop, and the promise settles
         $succeed = function (mixed $value) use (&$settled, &$timerId, $permit, $deferred): void {
             if ($this->claim($settled, $timerId)) {
-                $this->breaker->recordSuccess($permit);
+                $this->loop->queue(fn() => $this->breaker->recordSuccess($permit));
                 $deferred->resolve($value);
             }
         };
         $fail = function (\Throwable $error) use (&$settled, &$timerId, $permit, $deferred): void {
             if ($this->claim($settled, $timerId)) {
-                $this->breaker->recordFailure($permit, $error);
+                $this->loop->queue(fn() => $this->breaker->recordFailure($permit, $error));
                 $deferred->reject($error);
             }
         };

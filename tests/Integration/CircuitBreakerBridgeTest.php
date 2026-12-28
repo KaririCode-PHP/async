@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Async\Tests\Integration;
 
 use KaririCode\Async\Core\Deferred;
+use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Integration\CircuitBreakerBridge;
 use KaririCode\Async\Tests\Fixture\RecordingCircuitBreaker;
@@ -12,6 +13,7 @@ use KaririCode\AsyncPrimitives\Exception\TimeoutException;
 use KaririCode\Contract\Resilience\CallNotPermittedException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -100,6 +102,34 @@ final class CircuitBreakerBridgeTest extends TestCase
         self::assertCount(2, $breaker->events);
         self::assertSame('acquired', $breaker->events[0]);
         self::assertStringStartsWith('failure: ', $breaker->events[1]);
+    }
+
+    /** @return iterable<string, array{\Closure(LoopDriver): mixed, string}> */
+    public static function outcomes(): iterable
+    {
+        yield 'a value' => [static fn(): string => 'ok', 'fulfilled'];
+        yield 'a promise that fulfils' => [static fn(LoopDriver $loop) => Promise::defer(static fn(): string => 'ok', $loop), 'fulfilled'];
+        yield 'an exception' => [static fn(): never => throw new \DomainException('upstream down'), 'rejected'];
+        yield 'a promise that rejects' => [static fn(LoopDriver $loop) => Promise::defer(static fn(): never => throw new \DomainException('upstream down'), $loop), 'rejected'];
+        yield 'nothing in time' => [static fn(LoopDriver $loop) => Promise::delay(0.05, $loop), 'rejected'];
+    }
+
+    /** @param \Closure(LoopDriver): mixed $operation */
+    #[DataProvider('outcomes')]
+    #[Test]
+    public function aBreakerThatCannotRecordDoesNotKeepTheOutcome(\Closure $operation, string $settled): void
+    {
+        [$loop, $breaker, $bridge] = $this->bridge();
+        $breaker->failure = new \RuntimeException('the breaker cannot record');
+        $reported = [];
+        $loop->handleErrorsWith(static function (\Throwable $error) use (&$reported): void {
+            $reported[] = $error->getMessage();
+        });
+
+        $outcome = $this->settle($loop, $bridge->execute(static fn(): mixed => $operation($loop), timeoutSeconds: 0.02));
+
+        self::assertSame($settled, $outcome[0]);
+        self::assertSame(['the breaker cannot record'], $reported, 'the loop hears of it, once');
     }
 
     /** @return array{LoopDriver, RecordingCircuitBreaker, CircuitBreakerBridge} */

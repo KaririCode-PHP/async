@@ -8,13 +8,15 @@ use KaririCode\Contract\Resilience\CallNotPermittedException;
 use KaririCode\Contract\Resilience\CallPermit;
 use KaririCode\Contract\Resilience\ManualCircuitBreaker;
 
-/** A ManualCircuitBreaker that admits unless opened and records every settlement. */
+/** A ManualCircuitBreaker that admits unless opened and records every settlement, or throws $failure instead. */
 final class RecordingCircuitBreaker implements ManualCircuitBreaker
 {
     public bool $open = false;
 
     /** @var list<string> */
     public array $events = [];
+
+    public ?\Throwable $failure = null;
 
     public function __construct(
         private readonly ?int $retryAfterSeconds = null,
@@ -70,18 +72,27 @@ final class RecordingCircuitBreaker implements ManualCircuitBreaker
     #[\Override]
     public function recordSuccess(CallPermit $permit): void
     {
-        $this->events[] = 'success';
+        $this->record('success');
     }
 
     #[\Override]
     public function recordFailure(CallPermit $permit, \Throwable $error): void
     {
-        $this->events[] = 'failure: ' . $error->getMessage();
+        $this->record('failure: ' . $error->getMessage());
     }
 
     #[\Override]
     public function releasePermit(CallPermit $permit): void
     {
         $this->events[] = 'released';
+    }
+
+    private function record(string $event): void
+    {
+        if ($this->failure !== null) {
+            throw $this->failure;
+        }
+
+        $this->events[] = $event;
     }
 }
