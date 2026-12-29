@@ -6,6 +6,12 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Documentation
+
+- SECURITY.md has a section on the supply chain: the runtime dependencies, the locks and
+  what CI and a release check.
+- The quality record names the correction that Xdebug had when it counted the branches.
+
 ## [6.2.0] - 2026-12-28
 
 ### Fixed

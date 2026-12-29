@@ -77,6 +77,20 @@ Out of scope, by design:
 - Secrets: the package stores no credentials. Values sent on channels or
   passed through the bridges are the application's to protect.
 
+## Supply chain
+
+- Runtime dependencies: `kariricode/eventloop` (the loop that waits),
+  `kariricode/async-primitives` (metrics, the system clock and the timeout exception),
+  `kariricode/contract` (shared interfaces), `kariricode/exception` (the bases of the
+  exceptions) and `psr/clock`. The application installs the packages of the optional
+  parts that it uses ([Requirements](README.md#requirements)).
+- `composer.lock` and `devkit.lock` are committed. `composer security` audits the
+  runtime and the toolchain, scans the tree for secrets and runs the fail-closed tests.
+- `composer sbom` writes a CycloneDX 1.5 document; CI keeps it as a build artifact.
+- CI checks the SHA-256 of KaririCode DevKit before it runs, pins every action by its
+  full commit SHA and runs the dependency review on pull requests.
+- Each release is a signed tag (Specification 4.11.0 §32.2).
+
 ## ASVS 5.0 requirement map
 
 The package declares level 1; level 2 rows are listed where the package already
