@@ -339,8 +339,8 @@ var_dump($weekdayMornings->matches(new \DateTimeImmutable('2026-11-27 07:30', ne
 Each field takes `*`, numbers, ranges `a-b`, steps `*/n`, `a-b/n` and
 `a/n`, and comma lists; day of week runs 0–7 with 0 and 7 for Sunday, and
 when both day fields are restricted either may match (Vixie cron); `*/2` counts
-as restricted. Names such as `MON` and numbers of more than nine digits are
-refused (3040); a date that never comes, such as 30 February, is accepted.
+as restricted. Names such as `MON` are refused (3040); a date that never comes,
+such as 30 February, is accepted.
 
 The scheduler reads the clock at the start of each minute, which is when a due
 task starts, and every `pollIntervalSeconds` in between (1 by default, at most
@@ -411,9 +411,9 @@ declared one.
 - A rejection that nobody handles is dropped without a report: add `catch()` to a promise whose failure matters ([ADR-001](docs/adr/ADR-001-independent-promise.md)).
 - `resolve()` with a promise that is still pending does not settle yours yet: until that promise settles, a later `resolve()` or `reject()` still counts, where Promises/A+ would ignore it.
 - The backlog of a `WorkerPool` has no size limit, and its tasks are lost with the process.
-- A worker or pool counts a task until its function returns. A task that returns a pending promise frees its slot at once, and the limit does not hold for that operation: call `wait()` inside the task.
+- A worker or pool counts a task until its function returns. A task that returns a pending promise frees its slot at once, so the limit does not hold for that operation. The tasks that wait take the free slot only when the promise of a task settles or another task is submitted: call `wait()` inside the task.
 - A task that waits for another task of the same pool keeps its slot meanwhile. When such tasks hold every slot, none of them goes on.
-- `CronScheduler` does not run a minute that it missed, and every process that starts one runs the tasks ([ADR-007](docs/adr/ADR-007-cron-expressions.md)).
+- `CronScheduler` does not run a minute that it missed, runs one again when the clock is set back to it, and every process that starts one runs the tasks ([ADR-007](docs/adr/ADR-007-cron-expressions.md)).
 - A worker-pool task that waits forever keeps its slot; the pool does not time it out ([ADR-004](docs/adr/ADR-004-worker-pool-strategy.md)).
 - A closed channel never reopens, so a retry policy must not retry a send to it ([ADR-005](docs/adr/ADR-005-exceptions-and-the-as-block.md)).
 - A pending promise keeps every handler added to it, and a `BroadcastChannel` every subscriber until you close or unsubscribe it. In a process that runs for long, do not race each job against one promise that stays pending.
@@ -495,6 +495,8 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 ## Compatibility
 
 The 49 public types tagged `@api` are covered: within 6.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). The 1 type tagged `@internal` is implementation: other packages do not use it, and it may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+
+6.2.0 makes one exception: a cron expression with a minute, an hour or a day of the week too large for a float (309 digits or more) is refused; the number was read as 0 before ([ADR-007](docs/adr/ADR-007-cron-expressions.md)).
 
 ## Development
 

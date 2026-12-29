@@ -32,15 +32,21 @@ follows [Semantic Versioning](https://semver.org/).
 - `CircuitBreakerBridge` took a promise of another library for a result: it
   recorded a success at once, also when the operation failed later, and its
   time limit did not apply. `CacheIntegration::remember()` tried to store the
-  promise that its function returned. Both now wait for any object with a
-  `then()` method.
+  promise that its function returned, which only a cache that keeps objects in
+  memory can do. Both now wait for any object with a `then()` method.
+  `remember()` stores the value when the promise fulfils; until then another call
+  for the same key computes it too.
 - `CronScheduler` could skip a minute although the loop was free: it planned
   each poll from the one before, so small delays added up, and with a
   `pollIntervalSeconds` of 60 a minute was lost now and then. It now plans each
   poll from the clock and reads it at the start of every minute. A due task
   starts then, no longer up to `pollIntervalSeconds` later.
-- A cron field refuses numbers of more than nine digits (3040). A longer step was
-  accepted before, and a number of 309 digits or more was read as 0.
+- A minute, an hour or a day of the week too large for a float (309 digits or more)
+  was read as 0, so the cron expression was accepted and its task ran at the wrong
+  time. It is refused now (3040), like every other number above the range of its
+  field. This is an exception to the compatibility promise of 6.x: see
+  *Compatibility* in the README and
+  [ADR-007](docs/adr/ADR-007-cron-expressions.md).
 
 ### Changed
 
@@ -50,8 +56,11 @@ follows [Semantic Versioning](https://semver.org/).
   `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
   built by a named constructor. See its
   [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
-- Requires kariricode/eventloop ^6.1 and kariricode/async-primitives ^5.2, the first versions for
-  Exception 3. The loop of eventloop 6.1 can run again after an exception, so an `every()` task that fails
+  The other KaririCode packages of the application have to accept 3.0 too, as `kariricode/event-dispatcher`
+  does from 5.2.1 on and `kariricode/circuit-breaker` from 5.2.2 on. This package does not require them, so
+  name them in the update: `composer update "kariricode/*"`.
+- Requires kariricode/eventloop ^6.1, the first version for Exception 3, and kariricode/async-primitives
+  ^5.2. The loop of eventloop 6.1 can run again after an exception, so an `every()` task that fails
   without a handler now goes on in the next `run()`; with eventloop 6.0.1 and older it was lost, and the
   loop could use a whole core and never return.
 - For the development of this package only: the tests that expect a refusal form the `fail-closed` group, which
@@ -67,9 +76,12 @@ follows [Semantic Versioning](https://semver.org/).
   families (Specification 4.11.0 §17.2, E-101).
 - README, SPEC-001 and the docblocks name more limits: a task that returns a
   pending promise, tasks that wait for each other in one pool, `resolve()` with a
-  promise that is still pending, handlers and subscribers that are kept, and a
-  `wait()` in the main script when another callback fails.
+  promise that is still pending, handlers and subscribers that are kept, a
+  clock that is set back while cron tasks run, and a `wait()` in the main script
+  when another callback fails.
 - `WorkerMisuseException` names `shutdown()` for the pool.
+- SECURITY.md sets the time in which a confirmed vulnerability is corrected: 7, 30,
+  90 or 180 days, by its severity (ASVS 5.0 V15.1.1).
 
 ## [6.1.1] - 2026-12-20
 

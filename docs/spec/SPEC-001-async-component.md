@@ -1,7 +1,7 @@
 # SPEC-001 — Async Component
 
-**Version:** 6.0.0
-**Date:** 2026-12-18 (4.3.0: 2026-12-13)
+**Version:** 6.2.0
+**Date:** 2026-12-28 (6.0.0: 2026-12-18, 4.3.0: 2026-12-13)
 **Status:** Normative
 **Implements:** ARFA 1.3 P2 (Composition), P3 (Adaptive Routing), P4
 (Protocol Agnosticism), P5 (Observability); ADR-001 to ADR-011
@@ -279,8 +279,8 @@ settles.
 `workerCount` workers (4 by default, 1 or more) of `maxFibersPerWorker`
 fibers each (16). `submit($task, $priority)` gives the task to the worker
 with the fewest fibers in flight. When every worker is full the task waits
-in a backlog, which a finished task — fulfilled or rejected — drains: by
-priority, `Critical` first, then in submission order. A task submitted while
+in a backlog. A task whose promise settled drains it, and so does each `submit()`:
+by priority, `Critical` first, then in submission order. A task submitted while
 others wait MUST NOT start before a more urgent one, or an older one of its
 priority, even when a worker has a free slot. A task that waits for another task
 of the same pool keeps its slot: when such tasks hold every slot, none goes on.
@@ -329,8 +329,10 @@ It then plans the next poll by that clock: after `pollIntervalSeconds` (above 0
 and at most 60: 3002), or at the start of the next minute if that is earlier. So
 timers that fire a little late MUST NOT add up to a skipped minute. A minute in
 which no poll ran, because the loop was blocked, is not caught up. Failures go
-to `onError` or the loop, as in §8.1; when the clock fails, its exception goes
-to the loop and the next poll is planned all the same.
+to `onError` or the loop, as in §8.1. When the clock fails in a poll, its exception
+goes to the loop and the next poll is planned all the same; `register()` and
+`start()` read the clock too, and there the caller gets it. When the clock is set
+back, the minutes that come again run again.
 
 ### 8.3 CronExpression
 
@@ -338,8 +340,8 @@ Five fields separated by spaces: minute (0–59), hour (0–23), day of month
 (1–31), month (1–12), day of week (0–7, where 0 and 7 are Sunday). Each
 field is a comma-separated list of `*`, `a`, `a-b`, `*/n`, `a-b/n` and
 `a/n` (from `a` to the end of the field). Names (`MON`, `JAN`), a sixth
-field, values out of range, numbers of more than nine digits, ranges that go
-down and steps of 0 throw 3040 with the field named. A date that never comes,
+field, values out of range, ranges that go down and steps of 0 throw 3040 with
+the field named. A date that never comes,
 such as 30 February, is accepted and matches no moment. As in Vixie cron, when
 both day fields are restricted a day matches if either does; a field is
 restricted when it is anything but `*`, so `*/2` is. `matches($moment)` reads

@@ -1,6 +1,6 @@
 # ADR-007 — Cron Expressions
 
-**Status:** Accepted
+**Status:** Accepted (amended 2026-12-28)
 **Date:** 2026-11-27
 
 ## Context
@@ -24,6 +24,21 @@ so the same minute on another day could be taken for one already checked.
 - `CronScheduler` evaluates in UTC, at most once per minute since the Unix
   epoch, polling every `pollIntervalSeconds` (above 0, at most 60). A minute
   the loop was too busy to poll is not caught up.
+
+## Amendment — very long numbers, and polls by the clock (2026-12-28)
+
+- PHP converts digits too large for a float (309 or more) to 0. `CronExpression`
+  therefore accepted such a minute, hour or day of the week, and its task ran at the
+  wrong time. Since 6.2.0 the parser converts only the first nine digits after the
+  leading zeros: a longer number stays above every field, so it is refused with
+  3040, and as a step it leaves only the first value. Every other expression is read
+  as before. To refuse this one within 6.x is an exception to KaririCode
+  Specification 4.11.0 §32.3; the result it replaces was wrong.
+- Each poll plans the next one by the clock: after `pollIntervalSeconds`, or when
+  the next minute begins if that is earlier. Until 6.1.1 it came
+  `pollIntervalSeconds` after the last one, so small delays added up, and with an
+  interval close to 60 seconds a minute was skipped now and then. A due task now
+  starts when its minute begins.
 
 ## Consequences
 
