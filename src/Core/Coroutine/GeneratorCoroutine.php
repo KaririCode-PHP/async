@@ -22,22 +22,28 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Coroutine\AsyncRunner;
- *     use KaririCode\Async\Core\Coroutine\GeneratorCoroutine;
+ * ```php
+ * use KaririCode\Async\Core\Coroutine\AsyncRunner;
+ * use KaririCode\Async\Core\Coroutine\GeneratorCoroutine;
+ * use KaririCode\Async\Core\Promise;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $fetchUser = static fn (int $id): GeneratorCoroutine => new GeneratorCoroutine(
- *         static function () use ($http, $id): \Generator {
- *             $row = yield $http->getAsync('/users/' . $id);
+ * $loop = LoopFactory::create();
+ * $customerName = static fn (int $id): GeneratorCoroutine => new GeneratorCoroutine(
+ *     static function () use ($id, $loop): Generator {
+ *         $row = yield Promise::resolved(['id' => $id, 'name' => 'Ana'], $loop);
  *
- *             return new User(id: $row['id'], name: $row['name']);
- *         },
- *         $loop,
- *     );
+ *         return $row['name'];
+ *     },
+ *     $loop,
+ * );
  *
- *     AsyncRunner::run(static function () use ($fetchUser): \Generator {
- *         $user = yield $fetchUser(42); // waits for the inner coroutine
- *         print $user->name . "\n";
- *     }, $loop);
+ * $greeting = AsyncRunner::run(static function () use ($customerName): Generator {
+ *     return 'Hello, ' . yield $customerName(42);   // waits for the inner coroutine
+ * }, $loop)->wait();
+ *
+ * assert($greeting === 'Hello, Ana');
+ * ```
  *
  * References: ADR-001 (Independent Promise/A+ Implementation).
  *

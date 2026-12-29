@@ -23,11 +23,22 @@ use KaririCode\Async\ValueObject\TaskDescriptor;
  *
  * Example:
  *
- *     use KaririCode\Async\Enum\TaskPriority;
+ * ```php
+ * use KaririCode\Async\Core\Scheduler\TaskScheduler;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $scheduler->schedule(static fn () => warmCache(), TaskPriority::High);
- *     $heartbeat = $scheduler->every(static fn () => ping(), 30.0);
- *     $scheduler->delay(static fn () => $scheduler->cancel($heartbeat), 300.0); // stop after five minutes
+ * $loop = LoopFactory::create();
+ * $scheduler = new TaskScheduler($loop);   // the Scheduler of this package
+ * $beats = 0;
+ *
+ * $heartbeat = $scheduler->every(static function () use (&$beats): void {
+ *     ++$beats;
+ * }, 0.001);
+ * $scheduler->delay(static fn () => $scheduler->cancel($heartbeat), 0.01);
+ * $loop->run();
+ *
+ * assert($beats > 0 && $scheduler->pendingCount === 0);
+ * ```
  *
  * References: ADR-006 (Waiting and Errors on kariricode/eventloop 4.2).
  *

@@ -8,6 +8,7 @@ use KaririCode\Async\Core\Scheduler\CronExpression;
 use KaririCode\Async\Exception\InvalidCronExpressionException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -47,6 +48,12 @@ final class CronExpressionTest extends TestCase
         yield 'both day fields: neither matches' => ['0 9 1 * 1', '2026-11-27 09:00', false];
         yield 'leading zeros' => ['05 09 * * *', '2026-11-27 09:05', true];
         yield 'extra spaces' => ['  0   9 * *  * ', '2026-11-27 09:00', true];
+        yield 'a number filled up with zeros' => ['0000000005 0-0000000009 * * *', '2026-11-27 09:05', true];
+        yield 'hundreds of zeros' => [str_repeat('0', 400) . '5 * * * *', '2026-11-27 09:05', true];
+        yield 'a step filled up with zeros' => ['*/0000000005 * * * *', '2026-11-27 09:55', true];
+        yield 'a step of ten digits runs at the first value' => ['*/9999999999 * * * *', '2026-11-27 09:00', true];
+        yield 'a step of ten digits runs at no other value' => ['*/9999999999 * * * *', '2026-11-27 09:59', false];
+        yield 'a step of more digits than a float holds' => ['7/' . str_repeat('9', 400) . ' * * * *', '2026-11-27 09:07', true];
     }
 
     #[DataProvider('moments')]
@@ -87,9 +94,14 @@ final class CronExpressionTest extends TestCase
         yield 'a negative number' => ['-1 * * * *', 'minute', 'takes *, numbers'];
         yield 'a step of a step' => ['*/5/2 * * * *', 'minute', 'takes *, numbers'];
         yield 'a question mark' => ['0 0 ? * *', 'day of month', 'takes *, numbers'];
+        yield 'ten digits' => ['1000000005 * * * *', 'minute', 'allows 0–59'];
+        yield 'more digits than a float holds' => [str_repeat('9', 400) . ' * * * *', 'minute', 'allows 0–59'];
+        yield 'a range that ends in more digits than a float holds' => ['0 0-' . str_repeat('9', 400) . ' * * *', 'hour', 'allows 0–23'];
+        yield 'a step of hundreds of zeros' => ['0 0 */' . str_repeat('0', 400) . ' * *', 'day of month', 'steps of 1 or more'];
     }
 
     #[DataProvider('invalidExpressions')]
+    #[Group('fail-closed')]
     #[Test]
     public function anInvalidExpressionIsRefusedWithTheFieldNamed(string $expression, string $field, string $rule): void
     {
@@ -101,6 +113,20 @@ final class CronExpressionTest extends TestCase
             self::assertSame([$expression, $field], [$e->expression, $e->field]);
             self::assertStringContainsString($rule, $e->getMessage());
             self::assertStringStartsWith($field === '' ? '[AS_3040] The cron expression ' : "[AS_3040] The {$field} field of the cron expression ", $e->getMessage());
+        }
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function aRefusedExpressionCannotBreakTheLogLine(): void
+    {
+        foreach (["61 * * * *\r\nInjected: 1", "\e[2J* * * * *", "* * * * MON\0"] as $hostile) {
+            try {
+                new CronExpression($hostile);
+                self::fail('refused');
+            } catch (InvalidCronExpressionException $e) {
+                self::assertDoesNotMatchRegularExpression('/[[:cntrl:]]/', $e->getMessage());
+            }
         }
     }
 

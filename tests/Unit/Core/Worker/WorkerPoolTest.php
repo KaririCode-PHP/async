@@ -10,10 +10,12 @@ use KaririCode\Async\Enum\PromiseState;
 use KaririCode\Async\Enum\TaskPriority;
 use KaririCode\Async\Exception\InvalidConfigurationException;
 use KaririCode\Async\Exception\WorkerMisuseException;
+use KaririCode\AsyncPrimitives\Contract\MetricsCollector;
 use KaririCode\AsyncPrimitives\Core\Monitor\InMemoryMetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -69,6 +71,7 @@ final class WorkerPoolTest extends TestCase
         $this->assertSame([0, 10, 20, 30, 40], $results);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function shutdownRejectsNewSubmissions(): void
     {
@@ -126,6 +129,28 @@ final class WorkerPoolTest extends TestCase
     }
 
     #[Test]
+    public function aNewTaskNeverOvertakesTheOnesThatWait(): void
+    {
+        $loop = new LoopDriver();
+        $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1);
+        $order = [];
+        $submit = static function (string $name, TaskPriority $priority) use ($pool, &$order): void {
+            $pool->submit(static function () use ($name, &$order): void {
+                $order[] = $name;
+            }, $priority);
+        };
+
+        $submit('first', TaskPriority::Normal);
+        $submit('waits, idle', TaskPriority::Idle);
+        $submit('waits, critical', TaskPriority::Critical);
+        $loop->defer(static fn() => $submit('new, idle', TaskPriority::Idle)); // the first one has ended: its slot is free
+        $loop->run();
+
+        self::assertSame(['first', 'waits, critical', 'waits, idle', 'new, idle'], $order);
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
     public function shutdownRejectsTheBacklog(): void
     {
         $loop = new LoopDriver();
@@ -156,6 +181,29 @@ final class WorkerPoolTest extends TestCase
         self::assertSame([1, 1, 2], [$pool->totalCompleted, $pool->totalFailed, $pool->totalSubmitted]);
     }
 
+    #[Test]
+    public function aCollectorThatThrowsHoldsUpNeitherTheResultsNorTheBacklog(): void
+    {
+        $loop = new LoopDriver();
+        $reported = [];
+        $loop->handleErrorsWith(static function (\Throwable $error) use (&$reported): void {
+            $reported[] = $error->getMessage();
+        });
+        $metrics = $this->createStub(MetricsCollector::class);
+        $metrics->method('recordLatency')->willThrowException(new \RuntimeException('no metrics today'));
+        $pool = new WorkerPool($loop, workerCount: 1, maxFibersPerWorker: 1, metrics: $metrics);
+
+        $first = $pool->submit(static fn(): string => 'first');
+        $failed = $pool->submit(static fn(): never => throw new \DomainException('the task failed'));
+        $last = $pool->submit(static fn(): string => 'last');
+        $loop->run();
+
+        self::assertSame([PromiseState::Fulfilled, PromiseState::Rejected, PromiseState::Fulfilled], [$first->state, $failed->state, $last->state]);
+        self::assertSame(0, $pool->backlogSize);
+        self::assertSame(['no metrics today', 'no metrics today', 'no metrics today'], $reported, 'the loop hears of it');
+    }
+
+    #[Group('fail-closed')]
     #[Test]
     public function countsBelowOneAreRefused(): void
     {
@@ -204,6 +252,7 @@ final class WorkerPoolTest extends TestCase
         self::assertSame(17, $pool->totalCompleted);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aSubmissionRefusedAfterShutdownIsNotCounted(): void
     {

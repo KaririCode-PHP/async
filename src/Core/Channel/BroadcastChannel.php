@@ -16,7 +16,8 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * Preconditions: send() returns how many subscribers took the value —
  * compare with subscriberCount to detect drops; null is refused (3022);
  * send() and subscribe() after close() throw 3020. A closed subscriber is
- * dropped at the next send().
+ * dropped at the next send(); one that is only forgotten stays, so close or
+ * unsubscribe it.
  *
  * Thread-safety: one loop; each subscriber receives in its own fiber.
  *
@@ -25,11 +26,17 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Channel\BroadcastChannel;
+ * ```php
+ * use KaririCode\Async\Core\Channel\BroadcastChannel;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $prices = new BroadcastChannel($loop, subscriberBufferCapacity: 64);
- *     $mine = $prices->subscribe();     // a BufferedChannel of its own
- *     $delivered = $prices->send(42.5); // how many subscribers took the value
+ * $prices = new BroadcastChannel(LoopFactory::create(), subscriberBufferCapacity: 1);
+ * $screen = $prices->subscribe();
+ *
+ * assert($prices->send(42.5) === 1);
+ * assert($prices->send(43.0) === 0);   // its buffer is full: the value is dropped for it
+ * assert($screen->receive() === 42.5);
+ * ```
  *
  * References: ADR-002 (CSP-Style Channels); ADR-003 (Null Sentinel
  * Protocol).

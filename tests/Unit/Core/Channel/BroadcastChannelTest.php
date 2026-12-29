@@ -11,6 +11,7 @@ use KaririCode\Async\Exception\ChannelMisuseException;
 use KaririCode\Async\Exception\NullSentException;
 use KaririCode\EventLoop\Contract\EventLoop;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -92,6 +93,7 @@ final class BroadcastChannelTest extends TestCase
         $this->assertSame(0, $broadcast->subscriberCount);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function sendOnClosedBroadcastThrows(): void
     {
@@ -102,6 +104,7 @@ final class BroadcastChannelTest extends TestCase
         $broadcast->send('nope');
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function subscribeOnClosedBroadcastThrows(): void
     {
@@ -137,6 +140,7 @@ final class BroadcastChannelTest extends TestCase
         self::assertSame(1, $broadcast->send('after'), 'only the remaining subscriber takes it');
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function nullIsRefusedEvenWithoutSubscribers(): void
     {

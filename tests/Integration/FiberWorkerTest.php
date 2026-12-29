@@ -12,6 +12,7 @@ use KaririCode\Async\Exception\OutsideFiberException;
 use KaririCode\Async\Exception\WorkerCapacityException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -93,6 +94,7 @@ final class FiberWorkerTest extends TestCase
         self::assertSame('io-ready', $result);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aBurstOfSubmissionsIsCappedBeforeTheLoopRuns(): void
     {
@@ -121,6 +123,7 @@ final class FiberWorkerTest extends TestCase
         self::assertSame(0, $worker->activeFibers);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function blockingChannelUseOutsideAFiberFailsWithAQueueError(): void
     {

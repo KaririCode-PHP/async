@@ -29,7 +29,21 @@ namespace KaririCode\Async\Exception;
  *
  * Example:
  *
- *     try { $channel->send($value); } catch (ChannelMisuseException $e) { $log->error($e->getMessage()); }
+ * ```php
+ * use KaririCode\Async\Core\Channel\UnbufferedChannel;
+ * use KaririCode\Async\Exception\AsCode;
+ * use KaririCode\Async\Exception\ChannelMisuseException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $channel = new UnbufferedChannel(LoopFactory::create());
+ *
+ * try {
+ *     $channel->receive();
+ * } catch (ChannelMisuseException $refused) {
+ *     assert($refused->errorCode === AsCode::OutsideFiber);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-002; ADR-003; KaririCode Specification 4.8.1 §8.4;
  * ADR-005, ADR-011.

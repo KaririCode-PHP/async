@@ -26,7 +26,18 @@ namespace KaririCode\Async\Exception;
  *
  * Example:
  *
- *     try { $promise->wait(); } catch (PromiseMisuseException $e) { $log->error($e->getMessage()); }
+ * ```php
+ * use KaririCode\Async\Core\Deferred;
+ * use KaririCode\Async\Exception\AsCode;
+ * use KaririCode\Async\Exception\PromiseMisuseException;
+ *
+ * try {
+ *     (new Deferred())->promise->wait();
+ * } catch (PromiseMisuseException $refused) {
+ *     assert($refused->errorCode === AsCode::WaitWithoutLoop);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-001; ADR-006; KaririCode Specification 4.8.1 §8.4;
  * ADR-005, ADR-011.

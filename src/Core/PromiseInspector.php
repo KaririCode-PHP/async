@@ -19,11 +19,17 @@ use KaririCode\Async\Enum\PromiseState;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\PromiseInspector;
+ * ```php
+ * use KaririCode\Async\Core\Deferred;
+ * use KaririCode\Async\Core\PromiseInspector;
  *
- *     if (PromiseInspector::isPending($promise)) {
- *         $logger->debug('still waiting');
- *     }
+ * $deferred = new Deferred();
+ *
+ * assert(PromiseInspector::isPending($deferred->promise));
+ * $deferred->resolve('shipped');
+ * assert(PromiseInspector::isFulfilled($deferred->promise));
+ * assert(PromiseInspector::isSettled($deferred->promise));
+ * ```
  *
  * References: ADR-001 (Independent Promise/A+ Implementation).
  *

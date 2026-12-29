@@ -6,15 +6,26 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%202-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
+[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
 
 Promises, generator coroutines, channels, fiber workers and schedulers, on kariricode/eventloop.
 
-Everything runs on one thread and one loop: tasks interleave where a fiber
-waits, they do not run in parallel.
+A long-running PHP process often has several things in progress at once: results
+that have not arrived, a stage that produces faster than the next one consumes,
+a task due every quarter of an hour. This library gives them a form that is easy
+to read and to combine, on one event loop. Use it to join the results of several
+operations and handle their failures in one place, build a pipeline whose
+producer waits for its consumer, limit how many tasks are in flight, or run cron
+tasks inside a worker.
+
+It works in any PHP 8.4 process, without a framework, a service or an extension;
+Composer brings `kariricode/eventloop`. Tasks take turns on one thread: they do
+not run in parallel, and a blocking call still blocks.
 
 ## Contents
 
+- [Overview](#overview)
+- [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
@@ -36,6 +47,76 @@ waits, they do not run in parallel.
 - [Changelog](#changelog)
 - [License](#license)
 
+## Overview
+
+You create one loop and pass it to what needs it. A promise stands for a result
+that comes later; a coroutine or a fiber waits for it in code that reads from
+top to bottom; channels carry values between fibers; workers limit how many tasks
+are in flight; schedulers decide when a task starts. While one task waits, the
+loop runs the others.
+
+| You want to | Use | See |
+|---|---|---|
+| wait for several results, or take the first that works | `PromiseAggregator` | [Promises](#promises) |
+| write steps that wait, without nested callbacks | a generator coroutine, or `wait()` in a fiber | [Usage](#usage) |
+| keep a fast producer from filling the memory | a buffered channel | [Channels](#channels) |
+| send each update to every subscriber | a broadcast channel | [Channels](#channels) |
+| run many tasks with a limit, urgent ones first | `WorkerPool` | [Workers](#workers) |
+| run a task later, repeatedly or on a cron expression | `TaskScheduler` and `CronScheduler` | [Scheduling](#scheduling) |
+| give up on a slow asynchronous operation, and stop calling a service that keeps failing | `CircuitBreakerBridge` | [Integrations](#integrations) |
+
+**Boundaries.** The library coordinates operations; it has no HTTP, database or
+file client. An operation gives way to the others only if its client uses the
+loop. Tasks live in the memory of one process: to keep a job across a restart or
+share it between servers, use
+[`kariricode/queue`](https://github.com/KaririCode-PHP/queue). For timers,
+streams and signals alone,
+[`kariricode/eventloop`](https://github.com/KaririCode-PHP/eventloop) is enough.
+Retry delays, timeouts and metrics collectors are in
+[`kariricode/async-primitives`](https://github.com/KaririCode-PHP/async-primitives).
+
+## Features
+
+- **Promises.** Promises/A+ chaining, with `wait()` for a fiber or the main
+  script. `Deferred` separates the right to settle a promise from the promise,
+  and `PromiseInspector` reads its state. [Promises](#promises)
+- **Combining results.** All of them, the first to settle, the first to succeed,
+  or every outcome; the results keep the keys and order of the input.
+  [Promises](#promises)
+- **Coroutines.** A generator yields a promise and gets the value, or the
+  exception, back at that line; one coroutine can yield another.
+  [Usage](#usage)
+
+| Channel | A send waits when | A value goes to |
+|---|---|---|
+| buffered | the buffer is full | one receiver |
+| unbuffered | no receiver is ready | one receiver, directly |
+| broadcast | never: a subscriber with a full buffer misses the value | every subscriber |
+
+- **Channels.** The three kinds above, with `foreach` over a channel until it is
+  closed and empty, and calls that never wait for code outside a fiber.
+  [Channels](#channels)
+- **Workers.** `FiberWorker` runs each task in a fiber and refuses a task above
+  its limit. `WorkerPool` shares the tasks among several workers and keeps the rest
+  in a backlog ordered by priority. [Workers](#workers)
+- **Schedulers.** Next tick by priority, after a delay, at an interval, or on a
+  five-field cron expression in UTC. The failure of a timed or cron task goes to
+  your handler, or to the loop when you gave none. [Scheduling](#scheduling)
+- **PSR-16 cache and PSR-14 events.** The call moves to a later tick and returns
+  a promise; the call itself still blocks. Each needs its PSR package.
+  [Integrations](#integrations)
+- **Circuit breaker.** A synchronous or promise-returning operation runs under a
+  breaker of `kariricode/contract`, such as the one of
+  `kariricode/circuit-breaker`. One that returns a promise also has a time limit.
+  [Integrations](#integrations)
+- **Pipelines.** Run a list of steps one after the other, or give all of them the
+  same input and collect the results. [Integrations](#integrations)
+- **Contracts and container.** A package can use promises through
+  `kariricode/contract` without requiring this one, and a service provider binds
+  the services in a container. [Service provider](#service-provider)
+- **Metrics.** The pool counts its tasks and reports how long each one took to a
+  collector of `kariricode/async-primitives`. [Workers](#workers)
+
 ## Requirements
 
 Requires PHP 8.4. Runtime dependencies: kariricode/eventloop,
@@ -52,7 +133,16 @@ composer require kariricode/async
 
 ## Usage
 
+Save this file as `answer.php` in the root of a Composer project and run
+`php answer.php`. It needs no service, and prints `42`.
+
 ```php
+<?php
+
+declare(strict_types=1);
+
+require 'vendor/autoload.php';
+
 use KaririCode\Async\Core\Coroutine\AsyncRunner;
 use KaririCode\Async\Core\Promise;
 use KaririCode\EventLoop\LoopFactory;
@@ -66,7 +156,10 @@ $answer = AsyncRunner::run(static function () use ($loop): \Generator {
     return $partial + 22;
 }, $loop);
 
-echo $answer->wait(), "\n"; // 42: in {main}, wait() runs the loop until the promise settles
+$result = $answer->wait(); // in {main}, wait() runs the loop until the promise settles
+
+echo $result, "\n";
+assert($result === 42);
 ```
 
 ## Promises
@@ -109,6 +202,12 @@ whose `$reasons` keep the input order, when every promise rejects.
 fiber; in `{main}` it runs the loop until the promise settles; inside a
 loop callback, outside a fiber, kariricode/eventloop refuses it (2002); and
 a promise without a loop cannot be waited for while pending (3015).
+
+When a fiber of your own fails after a wait, the loop gets the exception: its
+error handler (`$loop->handleErrorsWith()`), or without one the caller of
+`run()`. The failure of a timed or cron task without an `onError` goes the same
+way. While `{main}` waits, `wait()` is what runs the loop, so such an exception
+leaves `wait()` although its promise is still pending.
 
 Every `Promise` is kariricode/contract's `Async\Promise`, and
 `Core\PromiseFactory` its `Async\PromiseFactory` on one loop, so a package
@@ -186,7 +285,8 @@ echo implode(' ', $ran), "\n"; // a b d c: a and b take the two slots; Critical 
 
 `shutdown()` rejects the backlog and refuses new tasks (3032); tasks in
 flight finish. A `MetricsCollector` from kariricode/async-primitives,
-passed as `metrics:`, receives each task's latency as `async.worker.task`.
+passed as `metrics:`, receives each task's latency as `async.worker.task`. If
+it throws, the task's result still arrives, and the loop gets the exception.
 
 ## Scheduling
 
@@ -214,8 +314,9 @@ $loop->run();
 `schedule()` returns a promise. `delay()` and `every()` return a
 `TaskDescriptor` for `cancel()`; their tasks have no promise, so failures
 go to `onError` or, without it, to the loop's error handler
-(`$loop->handleErrorsWith()`), and without one `run()` rethrows them. A
-failing `every()` task keeps its schedule.
+(`$loop->handleErrorsWith()`), and without one `run()` rethrows them. With
+either handler, a failing `every()` task keeps its schedule. When `run()`
+rethrows, the task keeps it too, and the next `run()` goes on with it.
 
 `CronScheduler` runs tasks on five-field cron expressions, read in UTC:
 
@@ -237,8 +338,13 @@ var_dump($weekdayMornings->matches(new \DateTimeImmutable('2026-11-27 07:30', ne
 
 Each field takes `*`, numbers, ranges `a-b`, steps `*/n`, `a-b/n` and
 `a/n`, and comma lists; day of week runs 0–7 with 0 and 7 for Sunday, and
-when both day fields are restricted either may match (Vixie cron). Names
-such as `MON` are refused (3040).
+when both day fields are restricted either may match (Vixie cron); `*/2` counts
+as restricted. Names such as `MON` are refused (3040); a date that never comes,
+such as 30 February, is accepted.
+
+The scheduler reads the clock at the start of each minute, which is when a due
+task starts, and every `pollIntervalSeconds` in between (1 by default, at most
+60).
 
 ## Integrations
 
@@ -264,7 +370,12 @@ The bridge takes a permit before the operation and settles it once: a
 success when the value or the returned promise fulfils, a failure when it
 throws, rejects or the timeout fires first. While the circuit is open the
 promise rejects with the breaker's `CallNotPermittedException` and the
-operation does not run.
+operation does not run. If the breaker throws as it records the outcome, the
+promise settles all the same, and the loop gets the exception.
+
+A promise of another library works too, for the bridge as for `remember()`,
+which stores the value it fulfils with: any object with a `then()` method
+counts as one.
 
 ## Service provider
 
@@ -296,8 +407,16 @@ declared one.
 ## Limits
 
 - Everything runs on one thread and one loop: tasks interleave only where a fiber suspends, not in parallel: CPU-bound work blocks every other task.
+- A promise cannot be cancelled. When the time limit of `CircuitBreakerBridge` passes, its promise rejects and the operation goes on. The limit does not apply to an operation that blocks: it ends late and counts as a success ([SPEC-001](docs/spec/SPEC-001-async-component.md)).
+- A rejection that nobody handles is dropped without a report: add `catch()` to a promise whose failure matters ([ADR-001](docs/adr/ADR-001-independent-promise.md)).
+- `resolve()` with a promise that is still pending does not settle yours yet: until that promise settles, a later `resolve()` or `reject()` still counts, where Promises/A+ would ignore it.
+- The backlog of a `WorkerPool` has no size limit, and its tasks are lost with the process.
+- A worker or pool counts a task until its function returns. A task that returns a pending promise frees its slot at once, so the limit does not hold for that operation. The tasks that wait take the free slot only when the promise of a task settles or another task is submitted: call `wait()` inside the task.
+- A task that waits for another task of the same pool keeps its slot meanwhile. When such tasks hold every slot, none of them goes on.
+- `CronScheduler` does not run a minute that it missed, runs one again when the clock is set back to it, and every process that starts one runs the tasks ([ADR-007](docs/adr/ADR-007-cron-expressions.md)).
 - A worker-pool task that waits forever keeps its slot; the pool does not time it out ([ADR-004](docs/adr/ADR-004-worker-pool-strategy.md)).
 - A closed channel never reopens, so a retry policy must not retry a send to it ([ADR-005](docs/adr/ADR-005-exceptions-and-the-as-block.md)).
+- A pending promise keeps every handler added to it, and a `BroadcastChannel` every subscriber until you close or unsubscribe it. In a process that runs for long, do not race each job against one promise that stays pending.
 - A promise that can never settle makes `wait()` in the main script throw instead of hanging ([ADR-006](docs/adr/ADR-006-waiting-and-errors-on-eventloop-4-2.md)).
 
 ## Errors
@@ -359,11 +478,13 @@ kariricode/eventloop 6.0. The codes and the families keep their values.
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 2 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 2 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
+
+The records of earlier versions stay in [docs/quality](docs/quality).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.8.1 |
+| KaririCode Specification | 4.11.0 |
 | ARFA | 1.3, level 2 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | AS 3000–3049 |
@@ -373,19 +494,23 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 49 public types tagged `@api` are covered: within 6.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8 §32.3). The 1 type tagged `@internal` is implementation: other packages do not use it, and it may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 49 public types tagged `@api` are covered: within 6.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). The 1 type tagged `@internal` is implementation: other packages do not use it, and it may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+
+6.2.0 makes one exception: a cron expression with a minute, an hour or a day of the week too large for a float (309 digits or more) is refused; the number was read as 0 before ([ADR-007](docs/adr/ADR-007-cron-expressions.md)).
 
 ## Development
 
-The quality gates run through KaririCode Devkit (`kcode` 1.9.0), with
-the configs committed at the root; the package has no `require-dev`,
-Docker or Makefile.
+The tools come from
+[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`), with
+the configs committed at the root; the package has no `require-dev`, Docker or
+Makefile. Install once the release that [ci.yml](.github/workflows/ci.yml) pins
+by version and SHA-256, then run the commands below.
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the suites, mutation
-composer security    # validate, audit of both locks, secret scan
+composer security    # validate, audit of both locks, secret scan, fail-closed tests
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ```
 
@@ -393,6 +518,7 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 
 - [SPEC-001](docs/spec/SPEC-001-async-component.md): the normative behaviour.
 - [ADRs](docs/adr/): the decisions behind it.
+- [QD-V4110-COMPLIANCE: kariricode/async 6.2.0](docs/quality/QD-V4110-COMPLIANCE.md)
 - [QD-V480-COMPLIANCE: kariricode/async](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/async](docs/quality/QD-V460-COMPLIANCE.md)
 - [Quality report](docs/quality/QD-V433-COMPLIANCE.md): the gates and their numbers.

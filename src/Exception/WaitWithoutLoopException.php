@@ -29,7 +29,18 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     (new Deferred())->promise->wait();   // WaitWithoutLoopException AS_3015
+ * ```php
+ * use KaririCode\Async\Core\Deferred;
+ * use KaririCode\Async\Exception\AsCode;
+ * use KaririCode\Async\Exception\WaitWithoutLoopException;
+ *
+ * try {
+ *     (new Deferred())->promise->wait();   // no loop, so nothing could settle it
+ * } catch (WaitWithoutLoopException $refused) {
+ *     assert($refused->errorCode === AsCode::WaitWithoutLoop);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-001; ADR-006; KaririCode Specification 4.8.1 §8.4;
  * ADR-005, ADR-011.

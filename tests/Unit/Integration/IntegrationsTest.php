@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Tests\Unit\Integration;
 
+use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Integration\ArfaAsyncProcessor;
 use KaririCode\Async\Integration\CacheIntegration;
 use KaririCode\Async\Integration\EventDispatchBridge;
 use KaririCode\Async\Tests\Fixture\ArrayCache;
+use KaririCode\Async\Tests\Fixture\ForeignPromise;
 use KaririCode\Async\Tests\Fixture\RecordingDispatcher;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -61,6 +63,35 @@ final class IntegrationsTest extends TestCase
         self::assertSame(['fresh', 'fresh'], [$first->wait(), $second->wait()]);
         self::assertSame(1, $computed);
         self::assertSame(['get k', 'set k ttl=30', 'get k'], $cache->calls);
+    }
+
+    #[Test]
+    public function rememberStoresWhatAPromiseFulfilsWith(): void
+    {
+        $loop = new LoopDriver();
+        $cache = new ArrayCache();
+        $async = new CacheIntegration($cache, $loop);
+
+        $own = $async->remember('own', static fn() => Promise::defer(static fn(): string => 'computed', $loop), 30);
+        $loop->run();
+        $foreign = $async->remember('foreign', static fn() => new ForeignPromise($loop, 'computed elsewhere'), 30);
+        $loop->run();
+
+        self::assertSame(['own' => 'computed', 'foreign' => 'computed elsewhere'], $cache->values);
+        self::assertSame(['computed', 'computed elsewhere'], [$own->wait(), $foreign->wait()]);
+    }
+
+    #[Test]
+    public function rememberStoresNothingWhenThePromiseRejects(): void
+    {
+        $loop = new LoopDriver();
+        $cache = new ArrayCache();
+        $remembered = (new CacheIntegration($cache, $loop))->remember('k', static fn() => Promise::rejected(new \RuntimeException('not computed'), $loop));
+        $loop->run();
+
+        self::assertSame([], $cache->values);
+        $this->expectExceptionMessage('not computed');
+        $remembered->wait();
     }
 
     #[Test]

@@ -17,6 +17,7 @@ use KaririCode\Async\Exception\InvalidCronExpressionException;
  * Preconditions: every field is valid; anything else — a sixth field, a
  * name such as MON, a value out of range, a range that goes down, a step
  * of 0 — throws InvalidConfigurationException (3040) with the field named.
+ * A date that never comes, such as 30 February, is accepted.
  *
  * Thread-safety: immutable.
  *
@@ -24,10 +25,15 @@ use KaririCode\Async\Exception\InvalidCronExpressionException;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Scheduler\CronExpression;
+ * ```php
+ * use KaririCode\Async\Core\Scheduler\CronExpression;
  *
- *     $weekdayMornings = new CronExpression('30 7 * * 1-5');
- *     $weekdayMornings->matches(new \DateTimeImmutable('2026-11-27 07:30', new \DateTimeZone('UTC'))); // true: a Friday
+ * $weekdayMornings = new CronExpression('30 7 * * 1-5');
+ * $utc = new DateTimeZone('UTC');
+ *
+ * assert($weekdayMornings->matches(new DateTimeImmutable('2026-11-27 07:30', $utc)));    // Friday
+ * assert(!$weekdayMornings->matches(new DateTimeImmutable('2026-11-28 07:30', $utc)));   // Saturday
+ * ```
  *
  * References: ADR-007 (Cron Expressions); ADR-005; crontab(5).
  *
@@ -148,9 +154,12 @@ final readonly class CronExpression
         return $values;
     }
 
-    /** Digits the pattern matched, so the conversion cannot fail. */
+    /**
+     * Digits the pattern matched. The first nine after the leading zeros are enough: they fit an int on every platform,
+     * and a longer number stays far above every field. A cast of all digits reads one too large for a float as 0.
+     */
     private static function number(string $digits): int
     {
-        return (int) $digits;
+        return (int) substr(ltrim($digits, '0'), 0, 9);
     }
 }

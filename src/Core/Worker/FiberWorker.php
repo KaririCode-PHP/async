@@ -22,7 +22,9 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * Preconditions: at most maxConcurrentFibers tasks are in flight, counted
  * from submit() until the task ends, so a burst in one tick is capped too:
  * submit() beyond that throws WorkerCapacityException (3030) instead of
- * queueing — WorkerPool adds a backlog. After stop(), submit() throws
+ * queueing — WorkerPool adds a backlog. A task ends when its function returns
+ * or throws: a pending promise that it returns holds no slot, so call wait()
+ * in the task to count that operation too. After stop(), submit() throws
  * WorkerMisuseException (3032); tasks in flight finish. A task that waits
  * forever keeps its slot.
  *
@@ -33,11 +35,18 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Worker\FiberWorker;
+ * ```php
+ * use KaririCode\Async\Core\Worker\FiberWorker;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $worker = new FiberWorker('importer', $loop, maxConcurrentFibers: 4);
- *     $worker->submit(static fn (): int => importBatch())->then(static fn (int $rows) => print $rows . " rows\n");
- *     $loop->run();
+ * $loop = LoopFactory::create();
+ * $worker = new FiberWorker('importer', $loop, maxConcurrentFibers: 4);
+ *
+ * $rows = $worker->submit(static fn (): int => count(['A-1', 'A-2', 'A-3']));
+ *
+ * assert($worker->activeFibers === 1);
+ * assert($rows->wait() === 3);
+ * ```
  *
  * References: ADR-004 (Fiber-Based Worker Pool); ADR-002 (CSP-Style
  * Channels); ADR-005; ADR-006 (Waiting and Errors on kariricode/eventloop

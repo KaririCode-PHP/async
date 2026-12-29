@@ -4,6 +4,92 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [6.2.0] - 2026-12-28
+
+### Fixed
+
+- An exception that left a fiber of your own after `Promise::wait()` was lost:
+  no error handler heard of it, and `run()` returned as if nothing had
+  happened. It now goes to the loop's error handler, or out of `run()` when
+  there is none, as it does after a loop suspension or a channel's
+  `receive()`. The tasks of `FiberWorker` and `WorkerPool` reject their
+  promise, as before. If a fiber of your application can fail after `wait()`,
+  catch the exception in the fiber or set `$loop->handleErrorsWith()`.
+- A fiber that left `wait()` because something else was thrown into it is no
+  longer resumed when the promise settles later.
+- A busy `WorkerPool` started new tasks before the ones that waited, whatever
+  their priority: a task submitted just after another one had ended took its
+  slot. While new tasks kept coming, an urgent one could wait without end. The
+  pool now always starts the most urgent task it has, and of those the oldest.
+- A metrics collector that threw once stopped a `WorkerPool`: the promise of
+  the task stayed pending, and the tasks that waited did not start. A circuit
+  breaker that threw as it recorded an outcome left the promise of
+  `CircuitBreakerBridge` pending in the same way. The outcome now arrives in
+  both cases, and the exception goes to the loop's error handler, or out of
+  `run()` when there is none.
+- `CircuitBreakerBridge` took a promise of another library for a result: it
+  recorded a success at once, also when the operation failed later, and its
+  time limit did not apply. `CacheIntegration::remember()` tried to store the
+  promise that its function returned, which only a cache that keeps objects in
+  memory can do. Both now wait for any object with a `then()` method.
+  `remember()` stores the value when the promise fulfils; until then another call
+  for the same key computes it too.
+- `CronScheduler` could skip a minute although the loop was free: it planned
+  each poll from the one before, so small delays added up, and with a
+  `pollIntervalSeconds` of 60 a minute was lost now and then. It now plans each
+  poll from the clock and reads it at the start of every minute. A due task
+  starts then, no longer up to `pollIntervalSeconds` later.
+- A minute, an hour or a day of the week too large for a float (309 digits or more)
+  was read as 0, so the cron expression was accepted and its task ran at the wrong
+  time. It is refused now (3040), like every other number above the range of its
+  field. This is an exception to the compatibility promise of 6.x: see
+  *Compatibility* in the README and
+  [ADR-007](docs/adr/ADR-007-cron-expressions.md).
+
+### Changed
+
+- **`kariricode/exception` ^3.0 is required.** 2.x is no longer accepted, because its support ends.
+  Exception 3.0 changes no class, family, code or message of the exceptions of this package. Only code that
+  uses `InvalidCodeBlockException`, `InvalidErrorCodeTableException` or `InvalidFailureException` of
+  `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
+  built by a named constructor. See its
+  [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
+  The other KaririCode packages of the application have to accept 3.0 too, as `kariricode/event-dispatcher`
+  does from 5.2.1 on and `kariricode/circuit-breaker` from 5.2.2 on. This package does not require them, so
+  name them in the update: `composer update "kariricode/*"`.
+- Requires kariricode/eventloop ^6.1, the first version for Exception 3, and kariricode/async-primitives
+  ^5.2. The loop of eventloop 6.1 can run again after an exception, so an `every()` task that fails
+  without a handler now goes on in the next `run()`; with eventloop 6.0.1 and older it was lost, and the
+  loop could use a whole core and never return.
+- For the development of this package only: the tests that expect a refusal form the `fail-closed` group, which
+  `composer security` runs, and the cognitive complexity of a method is at most 15 by the rule of DevKit
+  (Specification 4.10.1, E-099).
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
+
+### Documentation
+
+- The README opens with what the library is for, its use cases and its feature
+  families (Specification 4.11.0 §17.2, E-101).
+- README, SPEC-001 and the docblocks name more limits: a task that returns a
+  pending promise, tasks that wait for each other in one pool, `resolve()` with a
+  promise that is still pending, handlers and subscribers that are kept, a
+  clock that is set back while cron tasks run, and a `wait()` in the main script
+  when another callback fails.
+- `WorkerMisuseException` names `shutdown()` for the pool.
+- SECURITY.md sets the time in which a confirmed vulnerability is corrected: 7, 30,
+  90 or 180 days, by its severity (ASVS 5.0 V15.1.1).
+
+## [6.1.1] - 2026-12-20
+
+### Documentation
+
+- Route private vulnerability reports to security@kariricode.org and clarify the
+  support boundaries in `SECURITY.md`. No runtime changes.
+
 ## [6.1.0] - 2026-12-18
 
 ### Added

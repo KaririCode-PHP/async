@@ -12,6 +12,7 @@ use KaririCode\Async\Exception\AggregateException;
 use KaririCode\Async\Exception\NothingToAwaitException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -236,6 +237,7 @@ final class PromiseAggregatorTest extends TestCase
         }
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function anyOfNothingIsMisuse(): void
     {

@@ -11,8 +11,10 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * settles it, everyone else gets $promise and only waits for it.
  *
  * Preconditions: settle it once: later resolve() or reject() calls are
- * ignored. With a loop, handlers run on its next tick; without one, inside
- * resolve() or reject().
+ * ignored. resolve() with a promise that is still pending does not settle it
+ * yet, so until that promise settles a later call still counts (Promises/A+
+ * §2.3.2.1 would ignore it). With a loop, handlers run on its next tick;
+ * without one, inside resolve() or reject().
  *
  * Thread-safety: settle it from the fibers of the loop it was given.
  *
@@ -21,12 +23,16 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Deferred;
+ * ```php
+ * use KaririCode\Async\Core\Deferred;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $deferred = new Deferred($loop);
- *     $loop->delay(0.1, static fn () => $deferred->resolve('pong'));
- *     $deferred->promise->then(static fn (string $value) => print $value . "\n"); // handlers run on the loop
- *     $loop->run();
+ * $loop = LoopFactory::create();
+ * $deferred = new Deferred($loop);
+ * $loop->delay(0.001, static fn () => $deferred->resolve('pong'));
+ *
+ * assert($deferred->promise->wait() === 'pong');
+ * ```
  *
  * References: ADR-001 (Independent Promise/A+ Implementation).
  *

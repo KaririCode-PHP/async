@@ -18,7 +18,28 @@ namespace KaririCode\Async\Contract;
  *
  * Example:
  *
- *     $awaitable->toPromise()->then(static fn (mixed $result) => print "done\n");
+ * ```php
+ * use KaririCode\Async\Contract\Awaitable;
+ * use KaririCode\Async\Contract\Promise;
+ * use KaririCode\Async\Core\Coroutine\AsyncRunner;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $loop = LoopFactory::create();
+ * $quote = new class ($loop) implements Awaitable {
+ *     public function __construct(private $loop) {}
+ *
+ *     public function toPromise(): Promise
+ *     {
+ *         return KaririCode\Async\Core\Promise::resolved(1990, $this->loop);
+ *     }
+ * };
+ *
+ * $total = AsyncRunner::run(static function () use ($quote): Generator {
+ *     return yield $quote;
+ * }, $loop)->wait();
+ *
+ * assert($total === 1990);
+ * ```
  *
  * References: ADR-001 (Independent Promise/A+ Implementation).
  *

@@ -1,7 +1,7 @@
 # SPEC-001 — Async Component
 
-**Version:** 6.0.0
-**Date:** 2026-12-18 (4.3.0: 2026-12-13)
+**Version:** 6.2.0
+**Date:** 2026-12-28 (6.0.0: 2026-12-18, 4.3.0: 2026-12-13)
 **Status:** Normative
 **Implements:** ARFA 1.3 P2 (Composition), P3 (Adaptive Routing), P4
 (Protocol Agnosticism), P5 (Observability); ADR-001 to ADR-011
@@ -78,6 +78,10 @@ A promise is `Pending`, then `Fulfilled` with a value or `Rejected` with a
 `Throwable`, once. Later calls of `resolve()` and `reject()` MUST be
 ignored. `$state` reads the state.
 
+A promise resolved with one that is still pending (§3.2) is `Pending` itself:
+until the other settles, a later `resolve()` or `reject()` decides its outcome.
+Promises/A+ §2.3.2.1 would ignore that call.
+
 ### 3.2 Resolution (Promises/A+ §2.3)
 
 `resolve($value)` on a pending promise:
@@ -123,6 +127,16 @@ a rejected one. On a pending promise:
 | In a loop callback, outside a fiber | kariricode/eventloop throws `LoopMisuseException` (2002) |
 | In `{main}`, and the loop runs out of work first | `LoopMisuseException` (2003): nothing could settle the promise |
 | Without a loop | `WaitWithoutLoopException` (3015), at once |
+
+The fiber goes on in a microtask of the loop, after the handler that saw the
+promise settle. An exception that leaves it MUST reach the loop: its error
+handler (`EventLoop::handleErrorsWith()`), or the caller of `run()`. A wait
+that ended without the promise, because the loop stopped (2003) or because
+something else threw into it, is not resumed when the promise settles.
+
+In `{main}` it is `wait()` that runs the loop. What a callback of the loop throws
+without an error handler therefore leaves `wait()`, although the promise is still
+pending; `{main}` MAY wait for it again.
 
 ### 3.5 Factories
 
@@ -230,7 +244,8 @@ the value to each subscriber with `trySend()` and returns how many took
 it: a subscriber whose buffer is full misses it. Null is refused before any
 subscriber sees it (3022). A subscriber closed by its owner is dropped at
 the next `send()`; `unsubscribe()` drops and closes one, and ignores a
-channel that is not a subscriber. `close()` closes every subscriber;
+channel that is not a subscriber. One that its owner only forgets stays, with
+the values in its buffer. `close()` closes every subscriber;
 `send()` and `subscribe()` after it throw 3020.
 
 ### 6.5 ChannelIterator
@@ -247,6 +262,9 @@ until the channel is closed and drained, keyed 0, 1, 2… It waits like
 default, 1 or more: 3002) and starts the task in a fiber of its own on the
 next tick; the promise settles with the task's result or failure. A task
 MAY wait on channels, promises and loop suspensions while other tasks run.
+Its slot is free again when its function returns or throws. A pending promise
+that it returns holds no slot: to count the operation too, the task calls
+`wait()`.
 Past the limit `submit()` throws `WorkerCapacityException` (3030); after
 `stop()` it throws `WorkerMisuseException` (3032), and tasks in flight
 finish.
@@ -261,14 +279,18 @@ settles.
 `workerCount` workers (4 by default, 1 or more) of `maxFibersPerWorker`
 fibers each (16). `submit($task, $priority)` gives the task to the worker
 with the fewest fibers in flight. When every worker is full the task waits
-in a backlog, which a finished task — fulfilled or rejected — drains: by
-priority, `Critical` first, then in submission order.
+in a backlog. A task whose promise settled drains it, and so does each `submit()`:
+by priority, `Critical` first, then in submission order. A task submitted while
+others wait MUST NOT start before a more urgent one, or an older one of its
+priority, even when a worker has a free slot. A task that waits for another task
+of the same pool keeps its slot: when such tasks hold every slot, none goes on.
 
 `shutdown()` rejects the backlog with 3032 and makes later `submit()`
 calls throw it; tasks in flight finish. `$totalSubmitted`,
 `$totalCompleted`, `$totalFailed` and `$backlogSize` count the work, and an
 optional `MetricsCollector` receives each task's latency, in milliseconds,
-as `async.worker.task`.
+as `async.worker.task`. A collector that throws MUST NOT hold up a result or
+the backlog: its exception goes to the loop, as in §8.1 without `onError`.
 
 ## 8. Scheduling
 
@@ -288,8 +310,9 @@ none starves. Each batch takes one deferred callback.
 `delay()` and `every()` tasks have no promise. Their failures go to the
 `onError` callback given to the constructor, with the task's descriptor,
 or are rethrown to the loop, which hands them to its error handler
-(`EventLoop::handleErrorsWith()`) or rethrows them from `run()`. A failing
-`every()` task keeps its schedule.
+(`EventLoop::handleErrorsWith()`) or rethrows them from `run()`. With either
+handler, a failing `every()` task keeps its schedule. After `run()` rethrows,
+it keeps it too, and the next `run()` goes on with it.
 
 `$pendingCount` counts the tasks queued, delayed or recurring that have not
 started; a recurring task counts until it is cancelled. Descriptor ids are
@@ -299,12 +322,17 @@ started; a recurring task counts until it is cancelled. Descriptor ids are
 
 `register($expression, $task)` validates the expression (3040) and returns
 a descriptor (`cron-1`, `cron-2`…); `unregister()` removes it. `start()`
-registers one repeating timer of `pollIntervalSeconds` (above 0 and at most
-60: 3002), and `stop()` cancels it; both are idempotent. Each poll reads the
-PSR-20 clock in UTC, and once per minute since the epoch runs the tasks
-whose expression matches, each in a deferred callback. A minute in which
-no poll ran is not caught up. Failures go to `onError` or the loop, as in
-§8.1.
+plans the first poll and `stop()` cancels the one that is planned; both are
+idempotent. Each poll reads the PSR-20 clock in UTC, and once per minute since
+the epoch runs the tasks whose expression matches, each in a deferred callback.
+It then plans the next poll by that clock: after `pollIntervalSeconds` (above 0
+and at most 60: 3002), or at the start of the next minute if that is earlier. So
+timers that fire a little late MUST NOT add up to a skipped minute. A minute in
+which no poll ran, because the loop was blocked, is not caught up. Failures go
+to `onError` or the loop, as in §8.1. When the clock fails in a poll, its exception
+goes to the loop and the next poll is planned all the same; `register()` and
+`start()` read the clock too, and there the caller gets it. When the clock is set
+back, the minutes that come again run again.
 
 ### 8.3 CronExpression
 
@@ -312,10 +340,12 @@ Five fields separated by spaces: minute (0–59), hour (0–23), day of month
 (1–31), month (1–12), day of week (0–7, where 0 and 7 are Sunday). Each
 field is a comma-separated list of `*`, `a`, `a-b`, `*/n`, `a-b/n` and
 `a/n` (from `a` to the end of the field). Names (`MON`, `JAN`), a sixth
-field, values out of range, ranges that go down and steps of 0 throw 3040
-with the field named. As in Vixie cron, when both day fields are restricted
-a day matches if either does. `matches($moment)` reads `$moment` in its own
-time zone.
+field, values out of range, ranges that go down and steps of 0 throw 3040 with
+the field named. A date that never comes,
+such as 30 February, is accepted and matches no moment. As in Vixie cron, when
+both day fields are restricted a day matches if either does; a field is
+restricted when it is anything but `*`, so `*/2` is. `matches($moment)` reads
+`$moment` in its own time zone.
 
 ## 9. Integrations (ADR-008)
 
@@ -333,7 +363,9 @@ combines them as `all()` does. `wrapStep($step)` runs one step.
 
 `getAsync()`, `storeAsync()`, `deleteAsync()` and `remember()` over a
 `Psr\SimpleCache\CacheInterface`. `remember()` computes and stores the value
-only on a miss.
+only on a miss. When the computation returns a promise or a thenable (§3.2),
+the value it fulfils with is stored, and nothing when it rejects; until it
+settles, the key is missing for other calls.
 
 ### 9.3 EventDispatchBridge
 
@@ -351,11 +383,13 @@ Runs an operation, synchronous or returning a promise, under a
 2. `acquirePermit()`; a refusal rejects with the breaker's
    `CallNotPermittedException`, and the operation does not run.
 3. The operation runs on the next tick. Its value, or the fulfilment of the
-   promise it returns, records a success; a throw or a rejection records a
-   failure; the timeout firing first records a failure and rejects with
-   kariricode/async-primitives' `TimeoutException`. The permit is settled
-   exactly once; an outcome after the timeout is dropped, and an operation
-   whose turn comes after the timeout does not run.
+   promise or thenable (§3.2) it returns, records a success; a throw or a
+   rejection records a failure; the timeout firing first records a failure
+   and rejects with kariricode/async-primitives' `TimeoutException`. The
+   permit is settled exactly once; an outcome after the timeout is dropped,
+   and an operation whose turn comes after the timeout does not run. A
+   breaker that throws as it records MUST NOT keep the outcome from the
+   promise: its exception goes to the loop, as in §8.1 without `onError`.
 
 `isOpen()` is advisory: admission is the permit's.
 
@@ -417,8 +451,9 @@ kariricode/async-primitives' `TimeoutException`, the breaker's
 | Method | Used by |
 |---|---|
 | `defer()` | promise handlers, `Promise::defer()`, worker task starts, scheduler batches, cron tasks, bridges |
-| `delay()` | `Promise::delay()`, `TaskScheduler::delay()`, the breaker's timeout |
-| `repeat()` | `TaskScheduler::every()`, the cron poll |
+| `delay()` | `Promise::delay()`, `TaskScheduler::delay()`, the cron poll, the breaker's timeout |
+| `repeat()` | `TaskScheduler::every()` |
+| `queue()` | the end of a `Promise::wait()`, the latency of a pool task, the outcome recorded on a breaker |
 | `cancel()` | `TaskScheduler::cancel()`, `CronScheduler::stop()`, the breaker's timeout |
 | `createSuspension()` | `Promise::wait()` |
 
@@ -427,6 +462,9 @@ kariricode/async-primitives' `TimeoutException`, the breaker's
 - **Cancellation.** kariricode/eventloop's cancellation tokens are not
   threaded through promises, workers or schedulers: a promise cannot be
   cancelled, and a timed-out operation is not interrupted.
+- **Kept handlers.** A pending promise keeps every handler added to it. A process
+  that runs for long and races each job against one promise that stays pending
+  keeps the result of every job.
 - **One thread.** A task that blocks without waiting on the loop (CPU work,
   blocking I/O) stalls every fiber.
 - **Units.** Durations are float seconds, as in kariricode/eventloop;

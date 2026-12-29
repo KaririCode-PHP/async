@@ -31,10 +31,19 @@ use KaririCode\Contract\Async\Promise as PromisePort;
  *
  * Example:
  *
- *     $promise
- *         ->then(static fn (int $total): int => $total * 2)
- *         ->catch(static fn (\Throwable $error): int => 0)
- *         ->finally(static fn () => print "settled\n");
+ * ```php
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $loop = LoopFactory::create();
+ * $promise = KaririCode\Async\Core\Promise::resolved(21, $loop);   // any Promise chains this way
+ *
+ * $total = $promise
+ *     ->then(static fn (int $price): int => $price * 2)
+ *     ->catch(static fn (Throwable $error): int => 0)
+ *     ->wait();
+ *
+ * assert($total === 42);
+ * ```
  *
  * It extends kariricode/contract's Async\Promise, the port a package that
  * may not require this one composes through (ADR-010).
@@ -101,7 +110,8 @@ interface Promise extends PromisePort
      *
      * @return TValue
      *
-     * @throws \Throwable Rejection reason.
+     * @throws \Throwable Rejection reason; in {main}, where wait() runs the loop, also what
+     *                    another callback throws when the loop has no error handler.
      */
     public function wait(): mixed;
 

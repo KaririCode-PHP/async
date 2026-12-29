@@ -20,11 +20,17 @@ use KaririCode\Async\Enum\TaskPriority;
  *
  * Example:
  *
- *     $descriptor = $scheduler->every(static fn () => ping(), 30.0);
- *     if ($descriptor->isRecurring()) {
- *         printf("%s repeats every %.0f s\n", $descriptor->id, $descriptor->intervalSeconds);
- *     }
- *     $scheduler->cancel($descriptor);
+ * ```php
+ * use KaririCode\Async\Core\Scheduler\TaskScheduler;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $scheduler = new TaskScheduler(LoopFactory::create());
+ * $sync = $scheduler->every(static fn () => null, 30.0);
+ *
+ * assert($sync->isRecurring() && $sync->intervalSeconds === 30.0);
+ * $scheduler->cancel($sync);
+ * assert($scheduler->pendingCount === 0);
+ * ```
  *
  * References: ADR-007 (Cron Expressions).
  *

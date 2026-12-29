@@ -25,11 +25,25 @@ use KaririCode\Exception\RuntimeException;
  *
  * Example:
  *
- *     $aggregator->any([$primary, $replica])->catch(static function (AggregateException $e): void {
- *         foreach ($e->reasons as $reason) {
- *             error_log($reason->getMessage());
- *         }
- *     });
+ * ```php
+ * use KaririCode\Async\Core\Promise;
+ * use KaririCode\Async\Core\PromiseAggregator;
+ * use KaririCode\Async\Exception\AggregateException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $loop = LoopFactory::create();
+ * $quotes = (new PromiseAggregator($loop))->any([
+ *     Promise::rejected(new RuntimeException('primary down'), $loop),
+ *     Promise::rejected(new RuntimeException('replica down'), $loop),
+ * ]);
+ *
+ * try {
+ *     $quotes->wait();
+ * } catch (AggregateException $refused) {
+ *     assert($refused->reasons[1]->getMessage() === 'replica down');
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4; ECMAScript
  * AggregateError; ADR-005, ADR-011.

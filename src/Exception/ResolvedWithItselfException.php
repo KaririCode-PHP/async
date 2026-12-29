@@ -30,7 +30,21 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $deferred->resolve($deferred->promise);   // the promise rejects with ResolvedWithItselfException AS_3012
+ * ```php
+ * use KaririCode\Async\Core\Deferred;
+ * use KaririCode\Async\Exception\AsCode;
+ * use KaririCode\Async\Exception\ResolvedWithItselfException;
+ *
+ * $deferred = new Deferred();
+ * $deferred->resolve($deferred->promise);
+ *
+ * try {
+ *     $deferred->promise->wait();
+ * } catch (ResolvedWithItselfException $refused) {
+ *     assert($refused->errorCode === AsCode::ResolvedWithItself);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-001; KaririCode Specification 4.8.1 §8.4; ADR-005,
  * ADR-011.

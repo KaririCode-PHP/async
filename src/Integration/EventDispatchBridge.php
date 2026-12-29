@@ -25,10 +25,18 @@ use Psr\EventDispatcher\EventDispatcherInterface;
  *
  * Example:
  *
- *     use KaririCode\Async\Integration\EventDispatchBridge;
+ * ```php
+ * // illustrative: needs a PSR-14 dispatcher; psr/event-dispatcher is only a suggested package
+ * use KaririCode\Async\Integration\EventDispatchBridge;
  *
- *     $events = new EventDispatchBridge($psr14Dispatcher, $loop);
- *     $events->dispatchAsync(new OrderPlaced($orderId))->then(static fn (object $event) => print "dispatched\n");
+ * final class OrderPlaced {}
+ *
+ * $events = new EventDispatchBridge($psr14Dispatcher, $loop);
+ *
+ * $events->dispatchAsync(new OrderPlaced())
+ *     ->then(static fn (object $event) => print "dispatched\n");
+ * $loop->run();
+ * ```
  *
  * References: PSR-14; ADR-008 (Optional PSR Integrations).
  *

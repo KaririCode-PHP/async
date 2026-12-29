@@ -29,14 +29,20 @@ use KaririCode\EventLoop\Contract\EventLoop;
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Channel\UnbufferedChannel;
- *     use KaririCode\Async\Core\Worker\WorkerPool;
+ * ```php
+ * use KaririCode\Async\Core\Channel\UnbufferedChannel;
+ * use KaririCode\Async\Core\Worker\WorkerPool;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $handoff = new UnbufferedChannel($loop);
- *     $pool = new WorkerPool($loop);
- *     $pool->submit(static fn () => $handoff->send('ready')); // waits until someone receives
- *     $pool->submit(static fn () => print $handoff->receive() . "\n");
- *     $loop->run();
+ * $loop = LoopFactory::create();
+ * $handoff = new UnbufferedChannel($loop);
+ * $pool = new WorkerPool($loop);
+ *
+ * $pool->submit(static fn () => $handoff->send('ready'));   // waits until someone receives
+ * $received = $pool->submit(static fn (): mixed => $handoff->receive())->wait();
+ *
+ * assert($received === 'ready');
+ * ```
  *
  * References: ADR-002 (CSP-Style Channels); ADR-003 (Null Sentinel
  * Protocol); Go, "Channel types".

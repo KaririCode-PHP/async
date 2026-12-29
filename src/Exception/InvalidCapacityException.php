@@ -30,7 +30,18 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     new BufferedChannel(0);   // InvalidCapacityException AS_3024
+ * ```php
+ * use KaririCode\Async\Core\Channel\BufferedChannel;
+ * use KaririCode\Async\Exception\InvalidCapacityException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * try {
+ *     new BufferedChannel(LoopFactory::create(), capacity: 0);
+ * } catch (InvalidCapacityException $refused) {
+ *     assert($refused->capacity === 0);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-002; KaririCode Specification 4.8.1 §8.4; ADR-005,
  * ADR-011.

@@ -27,7 +27,19 @@ namespace KaririCode\Async\Exception;
  *
  * Example:
  *
- *     try { $worker = new FiberWorker(maxConcurrentFibers: $n); } catch (InvalidConfigurationException $e) { exit(78); }
+ * ```php
+ * use KaririCode\Async\Core\Worker\WorkerPool;
+ * use KaririCode\Async\Exception\AsCode;
+ * use KaririCode\Async\Exception\InvalidConfigurationException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * try {
+ *     new WorkerPool(LoopFactory::create(), workerCount: 0);
+ * } catch (InvalidConfigurationException $refused) {
+ *     assert($refused->errorCode === AsCode::InvalidConfiguration);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-002; ADR-007; KaririCode Specification 4.8.1 §8.4;
  * ADR-005, ADR-011.

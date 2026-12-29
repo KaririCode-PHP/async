@@ -16,10 +16,17 @@ namespace KaririCode\Async\Enum;
  *
  * Example:
  *
- *     use KaririCode\Async\Enum\PromiseState;
+ * ```php
+ * use KaririCode\Async\Core\Deferred;
+ * use KaririCode\Async\Enum\PromiseState;
  *
- *     $promise->state === PromiseState::Pending;   // until it settles
- *     $promise->state->isSettled();                // true once fulfilled or rejected
+ * $deferred = new Deferred();
+ * assert($deferred->promise->state === PromiseState::Pending);
+ *
+ * $deferred->reject(new RuntimeException('declined'));
+ * assert($deferred->promise->state === PromiseState::Rejected);
+ * assert($deferred->promise->state->isSettled());
+ * ```
  *
  * References: Promises/A+ §2.1; ADR-001 (Independent Promise/A+
  * Implementation).

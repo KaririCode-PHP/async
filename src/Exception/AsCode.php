@@ -27,11 +27,23 @@ use KaririCode\Exception\ErrorCode;
  *
  * Example:
  *
- *     try {
- *         $channel->send($job);
- *     } catch (ChannelMisuseException $e) {
- *         $e->errorCode;   // AsCode::ChannelClosed (3020)
- *     }
+ * ```php
+ * use KaririCode\Async\Core\Channel\BufferedChannel;
+ * use KaririCode\Async\Exception\AsCode;
+ * use KaririCode\Async\Exception\ChannelClosedException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $channel = new BufferedChannel(LoopFactory::create(), capacity: 1);
+ * $channel->close();
+ *
+ * try {
+ *     $channel->send('late');
+ * } catch (ChannelClosedException $refused) {
+ *     assert($refused->errorCode === AsCode::ChannelClosed);
+ * }
+ * assert(isset($refused));
+ * assert(AsCode::prefix() === 'AS' && AsCode::ChannelClosed->value === 3020);
+ * ```
  *
  * References: KaririCode Spec V4.3.3 §8.4; kariricode/exception ErrorCode
  * and CODE-BLOCKS.md; ADR-005.

@@ -13,35 +13,48 @@ use KaririCode\Contract\Async\Promise as PromisePort;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * The Promises/A+ implementation of this package. Settling follows the
+ * Stands for a result that arrives later, so code can chain what comes next
+ * or wait for it. It implements Promises/A+: settling follows the
  * resolution procedure (§2.3): resolving with itself rejects with
  * PromiseMisuseException (3012), another promise or a thenable is adopted,
  * any other value fulfils. Handlers run in deferred callbacks (§2.2.4), so
  * they run after the current code even when the promise is already
  * settled.
  *
- * Preconditions: settles once, later settlements being ignored; handlers are
- * deferred to the loop, or run synchronously without one. wait() follows the
- * contract: a fiber parks, {main} runs the loop (not from inside a loop
- * callback), and without a loop a pending promise cannot be waited for
- * (3015). A rejection nobody handles is dropped silently.
+ * Preconditions: settles once, later settlements being ignored; resolved with
+ * a promise that is still pending it is not settled yet, and a later resolve()
+ * or reject() still counts (§2.3.2.1 would ignore it). Handlers are deferred to
+ * the loop, or run synchronously without one; a pending promise keeps all of
+ * them. wait() follows the contract: a fiber parks, {main} runs the loop (not
+ * from inside a loop callback), and without a loop a pending promise cannot be
+ * waited for (3015). A rejection nobody handles is dropped silently.
  *
  * Thread-safety: bound to one loop: settle it and wait() on it from that
  * loop's fibers.
  *
  * Side effects: settling defers the handlers to the event loop, or runs them
  * at once without a loop; wait() suspends the current fiber, or runs the
- * loop from the main context, until the promise settles.
+ * loop from the main context, until the promise settles. The loop resumes the
+ * fiber, so an exception that leaves it afterwards goes to the loop's error
+ * handler, or out of run().
  *
  * Example:
  *
- *     use KaririCode\Async\Core\Promise;
+ * ```php
+ * use KaririCode\Async\Core\Promise;
+ * use KaririCode\Async\Enum\PromiseState;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $promise = new Promise(static function (callable $resolve, callable $reject): void {
- *         $resolve(21);
- *     }, $loop);
- *     $doubled = $promise->then(static fn (int $value): int => $value * 2);
- *     $ready = Promise::resolved('cached', $loop); // already fulfilled
+ * $loop = LoopFactory::create();
+ * $order = new Promise(static function (callable $resolve): void {
+ *     $resolve(21);
+ * }, $loop);
+ *
+ * $doubled = $order->then(static fn (int $value): int => $value * 2);
+ *
+ * assert($doubled->state === PromiseState::Pending);   // handlers run later, on the loop
+ * assert($doubled->wait() === 42);
+ * ```
  *
  * References: ADR-001 (Independent Promise/A+ Implementation); ADR-006
  * (Waiting and Errors on kariricode/eventloop 4.2); ADR-010 (the
@@ -231,33 +244,46 @@ final class Promise implements PromiseContract
     #[\Override]
     public function wait(): mixed
     {
+        if ($this->state === PromiseState::Pending) {
+            $this->suspendUntilSettled();
+        }
+
         if ($this->reason !== null) {
             throw $this->reason; // rejected
         }
 
-        if ($this->state === PromiseState::Fulfilled) {
-            /** @var TValue $value the analysers do not tie the value to the state: a fulfilled promise holds a TValue (E-077). */
-            $value = $this->value;
+        /** @var TValue $value the analysers do not tie the value to the state: a fulfilled promise holds a TValue (E-077). */
+        $value = $this->value;
 
-            return $value;
+        return $value;
+    }
+
+    /**
+     * Parks the fiber, or runs the loop in {main}, until the promise settles.
+     *
+     * The handler resumes the wait in a microtask, right after itself: inside the handler, what the resumed
+     * fiber throws would reject the handler's own promise, which nobody holds, instead of reaching the loop.
+     */
+    private function suspendUntilSettled(): void
+    {
+        $loop = $this->loop ?? throw WaitWithoutLoopException::pending(); // nothing could settle it while we wait
+        $suspension = $loop->createSuspension();
+        $waiting = $suspension->isPending();
+        $resume = static function () use ($suspension, &$waiting): void {
+            if ($waiting) { // not when the wait ended without the promise, as it does when the loop stops (2003)
+                $suspension->resume();
+            }
+        };
+        $settled = static function () use ($loop, $resume): void {
+            $loop->queue($resume);
+        };
+        $this->then($settled, $settled);
+
+        try {
+            $suspension->suspend();
+        } finally {
+            $waiting = false;
         }
-
-        if ($this->loop !== null) {
-            // Use the Suspension API to block-wait while the loop runs.
-            // The loop drives deferred callbacks that settle this promise.
-            $suspension = $this->loop->createSuspension();
-
-            $this->then(
-                static fn(mixed $value) => $suspension->resume($value),
-                static fn(\Throwable $reason) => $suspension->throw($reason),
-            );
-
-            /** @var TValue the analysers cannot follow a value through a suspension: resume() hands over the value the promise fulfilled with (E-077). */
-            return $suspension->suspend();
-        }
-
-        // Without a loop nothing could settle a pending promise while we wait
-        throw WaitWithoutLoopException::pending();
     }
 
     // ── State inspection ─────────────────────────────────────────────────

@@ -29,7 +29,21 @@ use KaririCode\Exception\RuntimeException;
  *
  * Example:
  *
- *     $worker->submit($task);   // with every fiber busy: WorkerCapacityException AS_3030
+ * ```php
+ * use KaririCode\Async\Core\Worker\FiberWorker;
+ * use KaririCode\Async\Exception\WorkerCapacityException;
+ * use KaririCode\EventLoop\LoopFactory;
+ *
+ * $worker = new FiberWorker('importer', LoopFactory::create(), maxConcurrentFibers: 1);
+ * $worker->submit(static fn (): int => 1);
+ *
+ * try {
+ *     $worker->submit(static fn (): int => 2);
+ * } catch (WorkerCapacityException $refused) {
+ *     assert($refused->maxConcurrentFibers === 1);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-004; KaririCode Specification 4.8.1 §8.4; ADR-005,
  * ADR-011.

@@ -13,32 +13,44 @@ use KaririCode\AsyncPrimitives\Contract\MetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
 
 /**
- * A fixed set of FiberWorkers: each task goes to the worker with the fewest
+ * Limits how many tasks are in flight and runs the urgent ones first. It is a
+ * fixed set of FiberWorkers: each task goes to the worker with the fewest
  * fibers in flight, and when every worker is full it waits in a backlog,
- * by priority and then in submission order, until a slot frees up.
+ * by priority and then in submission order, until a slot frees up. A new
+ * task never starts before a more urgent, or an equally urgent older one.
  *
  * ARFA 1.3: P3 (routes to the least-loaded worker), P5 (latency through an
  * optional MetricsCollector).
  *
- * Preconditions: after shutdown(), submit() throws WorkerMisuseException
+ * Preconditions: a task holds its slot until its function returns or throws:
+ * call wait() in it instead of returning a pending promise, and do not let it
+ * wait for another task of the same pool, because when such tasks hold every
+ * slot none goes on. After shutdown(), submit() throws WorkerMisuseException
  * (3032) and the backlog's promises are rejected with it; tasks in flight
  * finish. Latency is reported in milliseconds under async.worker.task.
  *
  * Thread-safety: one pool per loop; its workers are fibers of that loop.
  *
  * Side effects: hands tasks to its fiber workers, keeps submitted, completed
- * and failed totals, and reports task latency to its metrics collector.
+ * and failed totals, and reports task latency to its metrics collector. What
+ * the collector throws goes to the loop's error handler, or out of run().
  *
  * Example:
  *
- *     use KaririCode\Async\Enum\TaskPriority;
- *     use KaririCode\Async\Core\Worker\WorkerPool;
+ * ```php
+ * use KaririCode\Async\Core\Worker\WorkerPool;
+ * use KaririCode\Async\Enum\TaskPriority;
+ * use KaririCode\EventLoop\LoopFactory;
  *
- *     $pool = new WorkerPool($loop, workerCount: 4);
- *     $pool->submit(static fn (): string => render($page), TaskPriority::High)
- *         ->then(static fn (string $html) => print $html);
- *     $loop->run();
- *     printf("%d done, %d failed\n", $pool->totalCompleted, $pool->totalFailed);
+ * $loop = LoopFactory::create();
+ * $pool = new WorkerPool($loop, workerCount: 2);
+ *
+ * $invoice = $pool->submit(static fn (): string => 'INV-42', TaskPriority::High);
+ * $loop->run();
+ *
+ * assert($invoice->wait() === 'INV-42');
+ * assert($pool->totalCompleted === 1 && $pool->totalFailed === 0);
+ * ```
  *
  * References: ADR-004 (Fiber-Based Worker Pool).
  *
@@ -109,14 +121,10 @@ final class WorkerPool
         /** @var Deferred<TResult> $deferred PHP gives `new` no template argument, and no constructor argument names it (E-077). */
         $deferred = new Deferred($this->loop);
 
-        $worker = $this->leastLoaded();
-
-        if ($worker->activeFibers < $this->maxFibersPerWorker) {
-            $this->dispatch(worker: $worker, task: $task, deferred: $deferred);
-        } else {
-            // The largest priority leaves first: Critical (0) before Idle (4), then the earliest submitted
-            $this->backlog->insert(new WorkerTask(callable: $task, deferred: $deferred, priority: $priority), [-$priority->value, -++$this->backlogSequence]);
-        }
+        // Every task goes through the backlog, so none overtakes one that waits, not even when a slot has just become free.
+        // The largest priority leaves first: Critical (0) before Idle (4), then the earliest submitted
+        $this->backlog->insert(new WorkerTask(callable: $task, deferred: $deferred, priority: $priority), [-$priority->value, -++$this->backlogSequence]);
+        $this->drainBacklog();
 
         return $deferred->promise;
     }
@@ -199,10 +207,20 @@ final class WorkerPool
 
     // ── Metrics ──────────────────────────────────────────────────────────
 
-    /** @param int $start hrtime(true) when the task was dispatched, in nanoseconds */
+    /**
+     * Reports in a microtask, outside the promise handler that calls it: what the collector throws goes to the loop,
+     * and neither the outcome of the task nor the backlog waits for it.
+     *
+     * @param int $start hrtime(true) when the task was dispatched, in nanoseconds
+     */
     private function recordLatency(int $start): void
     {
-        $this->metrics?->recordLatency('async.worker.task', (float) ((int) hrtime(true) - $start) / 1e6);
+        $metrics = $this->metrics;
+
+        if ($metrics !== null) {
+            $milliseconds = (float) ((int) hrtime(true) - $start) / 1e6;
+            $this->loop->queue(static fn() => $metrics->recordLatency('async.worker.task', $milliseconds));
+        }
     }
 
     /** @psalm-suppress PropertyNotSetInConstructor virtual: computed by its get hook, nothing is stored; Psalm 6 reads a virtual hooked property as one the constructor must set (E-077) */
