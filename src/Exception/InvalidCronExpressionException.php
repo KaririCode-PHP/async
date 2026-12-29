@@ -72,7 +72,7 @@ final class InvalidCronExpressionException extends ConfigurationException implem
 
     public static function fieldSyntax(string $expression, string $field): self
     {
-        $failure = new self('The ' . $field . ' field of the cron expression ' . self::quote($expression) . ' takes *, numbers of up to nine digits, ranges a-b, steps /n and commas.');
+        $failure = new self('The ' . $field . ' field of the cron expression ' . self::quote($expression) . ' takes *, numbers, ranges a-b, steps /n and commas.');
         $failure->expression = $expression;
         $failure->field = $field;
 

@@ -48,8 +48,12 @@ final class CronExpressionTest extends TestCase
         yield 'both day fields: neither matches' => ['0 9 1 * 1', '2026-11-27 09:00', false];
         yield 'leading zeros' => ['05 09 * * *', '2026-11-27 09:05', true];
         yield 'extra spaces' => ['  0   9 * *  * ', '2026-11-27 09:00', true];
-        yield 'nine digits' => ['000000005 * * * *', '2026-11-27 09:05', true];
-        yield 'a step of nine digits' => ['*/999999999 * * * *', '2026-11-27 09:01', false];
+        yield 'a number filled up with zeros' => ['0000000005 0-0000000009 * * *', '2026-11-27 09:05', true];
+        yield 'hundreds of zeros' => [str_repeat('0', 400) . '5 * * * *', '2026-11-27 09:05', true];
+        yield 'a step filled up with zeros' => ['*/0000000005 * * * *', '2026-11-27 09:55', true];
+        yield 'a step of ten digits runs at the first value' => ['*/9999999999 * * * *', '2026-11-27 09:00', true];
+        yield 'a step of ten digits runs at no other value' => ['*/9999999999 * * * *', '2026-11-27 09:59', false];
+        yield 'a step of more digits than a float holds' => ['7/' . str_repeat('9', 400) . ' * * * *', '2026-11-27 09:07', true];
     }
 
     #[DataProvider('moments')]
@@ -90,10 +94,10 @@ final class CronExpressionTest extends TestCase
         yield 'a negative number' => ['-1 * * * *', 'minute', 'takes *, numbers'];
         yield 'a step of a step' => ['*/5/2 * * * *', 'minute', 'takes *, numbers'];
         yield 'a question mark' => ['0 0 ? * *', 'day of month', 'takes *, numbers'];
-        yield 'ten digits' => ['0000000005 * * * *', 'minute', 'up to nine digits'];
-        yield 'a range that ends in ten digits' => ['0 0-0000000005 * * *', 'hour', 'up to nine digits'];
-        yield 'a step of ten digits' => ['0 0 */0000000005 * *', 'day of month', 'up to nine digits'];
-        yield 'more digits than a float holds' => [str_repeat('9', 400) . ' * * * *', 'minute', 'up to nine digits'];
+        yield 'ten digits' => ['1000000005 * * * *', 'minute', 'allows 0–59'];
+        yield 'more digits than a float holds' => [str_repeat('9', 400) . ' * * * *', 'minute', 'allows 0–59'];
+        yield 'a range that ends in more digits than a float holds' => ['0 0-' . str_repeat('9', 400) . ' * * *', 'hour', 'allows 0–23'];
+        yield 'a step of hundreds of zeros' => ['0 0 */' . str_repeat('0', 400) . ' * *', 'day of month', 'steps of 1 or more'];
     }
 
     #[DataProvider('invalidExpressions')]

@@ -21,7 +21,8 @@ use Psr\Clock\ClockInterface;
  * (3040) from register() (CronExpression lists the syntax); the poll
  * interval is above 0 and at most 60 seconds (3002); call start() and run
  * the loop. A task runs at most once per minute, and a minute the loop was
- * too busy to poll is not caught up.
+ * too busy to poll is not caught up; when the clock is set back, the minutes
+ * that come again run again.
  *
  * Thread-safety: one scheduler per loop; tasks run from that loop.
  *
