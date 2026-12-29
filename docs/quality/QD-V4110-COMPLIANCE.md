@@ -34,7 +34,7 @@ in this file: the GitHub release carries its evidence.
 ## Reproduction
 
 [CI run 52431243916](https://github.com/KaririCode-PHP/async/actions/runs/52431243916) ran every check above except coverage,
-which CI does not repeat. Coverage ran on the same revision in a container without network, with PCOV for lines and Xdebug for branches, PHP 8.4.27: `kcode test --coverage`, and PHPUnit with `--path-coverage`.
+which CI does not repeat. Coverage ran on the same revision in a container without network, with PCOV for lines and Xdebug for branches, PHP 8.4.27: `kcode test --coverage`, and PHPUnit with `--path-coverage`. Xdebug 3.4.5 had one correction there, a bounds check that it lacks when a generator resumes and without which it can end the process.
 
 ## Not automated
 
