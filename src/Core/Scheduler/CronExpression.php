@@ -56,6 +56,9 @@ final readonly class CronExpression
     /** @var list<array<int, true>> The values each field allows */
     private array $allowed;
 
+    /** Whether the minute or the hour has a `*`, so the task comes again every so often, and not at a fixed time (cron(8)). */
+    public bool $repeats;
+
     private bool $dayOfMonthRestricted;
 
     private bool $dayOfWeekRestricted;
@@ -82,6 +85,7 @@ final readonly class CronExpression
         $this->allowed = $allowed;
         $this->dayOfMonthRestricted = $parts[2] !== '*';
         $this->dayOfWeekRestricted = $parts[4] !== '*';
+        $this->repeats = str_contains($parts[0] . $parts[1], '*');
     }
 
     /** Whether the expression fires in the minute of $moment, read in $moment's own time zone. */

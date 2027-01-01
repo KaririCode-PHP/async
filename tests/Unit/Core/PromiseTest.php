@@ -353,4 +353,56 @@ final class PromiseTest extends TestCase
             self::assertLessThan(100_000_000, hrtime(true) - $started, 'no spinning before the failure');
         }
     }
+
+    /** Promises/A+ §2.3.2.1: a promise that follows a pending one ignores what comes later. */
+    #[Test]
+    public function thePromiseThatItWasResolvedWithDecidesAlsoWhileItIsPending(): void
+    {
+        $source = new Promise();
+        $thenable = new class {
+            public ?\Closure $fulfil = null;
+
+            public function then(callable $onFulfilled, callable $onRejected): void
+            {
+                $this->fulfil = $onFulfilled(...);
+            }
+        };
+        $following = [new Promise(), new Promise()];
+        $following[0]->resolve($source);
+        $following[1]->resolve($thenable);
+
+        foreach ($following as $promise) {
+            $promise->resolve('later');
+            $promise->reject(new \RuntimeException('later'));
+            $promise->resolve(Promise::resolved('later'));
+            self::assertSame(PromiseState::Pending, $promise->state);
+        }
+
+        $source->resolve('from the source');
+        $thenable->fulfil?->__invoke('from the thenable');
+
+        self::assertSame(['from the source', 'from the thenable'], [$following[0]->wait(), $following[1]->wait()]);
+    }
+
+    /** It can be called by nobody outside, so it makes no promise. */
+    #[Test]
+    public function anObjectWhoseThenIsPrivateIsAPlainValue(): void
+    {
+        $object = new class {
+            public string $called = 'no';
+
+            public function touch(): void
+            {
+                $this->then();
+            }
+
+            private function then(): void
+            {
+                $this->called = 'yes';
+            }
+        };
+
+        self::assertSame($object, Promise::resolved($object)->wait());
+        self::assertSame('no', $object->called);
+    }
 }

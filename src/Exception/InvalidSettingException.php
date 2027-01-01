@@ -70,6 +70,15 @@ final class InvalidSettingException extends ConfigurationException implements In
         return $failure;
     }
 
+    /** A limit that may be 0, and is negative. */
+    public static function belowZero(string $setting): self
+    {
+        $failure = new self('Invalid async configuration: ' . self::quote($setting) . ' must be 0 or more.');
+        $failure->setting = $setting;
+
+        return $failure;
+    }
+
     /** An interval or a timeout that is zero, negative, infinite or NAN. */
     public static function notPositiveSeconds(string $setting): self
     {

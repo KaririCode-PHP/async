@@ -54,6 +54,7 @@ package holds no process-wide loop and no static state.
 | `Integration` | `CircuitBreakerBridge` | Operations under a `ManualCircuitBreaker` (§9.4) |
 | `Provider` | `AsyncServiceProvider` | The container bindings (§10) |
 | `ValueObject` | `AsyncConfiguration` | `maxWorkers` and `broadcastBufferCapacity` (§10) |
+| `ValueObject` | `PoolLimits` | The counts of a `WorkerPool`, its backlog and when a slot is free (§7.2) |
 | `ValueObject` | `TaskDescriptor` | A scheduled task's id, priority, time and interval |
 | `Enum` | `PromiseState` | `Pending`, `Fulfilled`, `Rejected` |
 | `Enum` | `TaskPriority` | `Critical` (0) to `Idle` (4) |
@@ -67,7 +68,7 @@ package holds no process-wide loop and no static state.
 | `Exception` | `ResolvedWithItselfException`, `WaitWithoutLoopException`, `NothingToAwaitException` | Configuration: 3012, 3015, 3016 |
 | `Exception` | `ChannelClosedException`, `ChannelFullException`, `NullSentException`, `OutsideFiberException` | Configuration: 3020 to 3023 |
 | `Exception` | `WorkerMisuseException` | Configuration: a stopped worker or pool (3032) |
-| `Exception` | `WorkerCapacityException` | Runtime: a worker at its fiber limit (3030) |
+| `Exception` | `WorkerCapacityException` | Runtime: a worker at its fiber limit, or a pool whose workers and backlog are full (3030) |
 | `Exception` | `AggregateException` | Runtime: every promise of `any()` rejected (3014) |
 
 ## 3. Promises
@@ -78,9 +79,9 @@ A promise is `Pending`, then `Fulfilled` with a value or `Rejected` with a
 `Throwable`, once. Later calls of `resolve()` and `reject()` MUST be
 ignored. `$state` reads the state.
 
-A promise resolved with one that is still pending (§3.2) is `Pending` itself:
-until the other settles, a later `resolve()` or `reject()` decides its outcome.
-Promises/A+ §2.3.2.1 would ignore that call.
+A promise resolved with one that is still pending (§3.2) is `Pending` itself,
+and the other decides its outcome: a later `resolve()` or `reject()` MUST be
+ignored then too (Promises/A+ §2.3.2.1).
 
 ### 3.2 Resolution (Promises/A+ §2.3)
 
@@ -263,8 +264,10 @@ default, 1 or more: 3002) and starts the task in a fiber of its own on the
 next tick; the promise settles with the task's result or failure. A task
 MAY wait on channels, promises and loop suspensions while other tasks run.
 Its slot is free again when its function returns or throws. A pending promise
-that it returns holds no slot: to count the operation too, the task calls
-`wait()`.
+that it returns holds no slot, unless `holdUntilSettled` is true: then the slot
+MUST stay in use until that promise settles, and MUST be free when the first
+handler of the outcome runs. It is off by default, because tasks that each return
+the promise of a later task of the same worker would wait for ever.
 Past the limit `submit()` throws `WorkerCapacityException` (3030); after
 `stop()` it throws `WorkerMisuseException` (3032), and tasks in flight
 finish.
@@ -284,6 +287,11 @@ by priority, `Critical` first, then in submission order. A task submitted while
 others wait MUST NOT start before a more urgent one, or an older one of its
 priority, even when a worker has a free slot. A task that waits for another task
 of the same pool keeps its slot: when such tasks hold every slot, none goes on.
+`WorkerPool::within($limits, $loop, $metrics)` takes `PoolLimits`, whose counts are
+1 or more (3002). Its `holdUntilSettled` goes to every worker (§7.1). With its
+`maxBacklog` (0 or more: 3002; `null`, the default, is no limit) a task that finds every slot in use and so
+many tasks waiting MUST be refused with `WorkerCapacityException` (3030), whatever
+its priority, and is not counted.
 
 `shutdown()` rejects the backlog with 3032 and makes later `submit()`
 calls throw it; tasks in flight finish. `$totalSubmitted`,
@@ -331,8 +339,14 @@ timers that fire a little late MUST NOT add up to a skipped minute. A minute in
 which no poll ran, because the loop was blocked, is not caught up. Failures go
 to `onError` or the loop, as in §8.1. When the clock fails in a poll, its exception
 goes to the loop and the next poll is planned all the same; `register()` and
-`start()` read the clock too, and there the caller gets it. When the clock is set
-back, the minutes that come again run again.
+`start()` read the clock too, and there the caller gets it.
+
+When the clock is set back, minutes come again. As in cron(8), after a step of
+less than 180 minutes a task at a fixed time MUST NOT run in a minute up to the
+last one in which it ran. A task with a `*` in the minute or the hour follows the
+new clock, but MUST NOT run in a minute less than 5 before the last one in which
+it ran: a correction by seconds repeats no run. After a step of 180 minutes or more
+every task follows the new clock.
 
 ### 8.3 CronExpression
 
@@ -364,8 +378,9 @@ combines them as `all()` does. `wrapStep($step)` runs one step.
 `getAsync()`, `storeAsync()`, `deleteAsync()` and `remember()` over a
 `Psr\SimpleCache\CacheInterface`. `remember()` computes and stores the value
 only on a miss. When the computation returns a promise or a thenable (§3.2),
-the value it fulfils with is stored, and nothing when it rejects; until it
-settles, the key is missing for other calls.
+the value it fulfils with is stored, and nothing when it rejects. Until it
+settles, a call of the same object that misses the key MUST get that outcome and
+compute nothing; after a failure the next call computes again.
 
 ### 9.3 EventDispatchBridge
 
@@ -423,7 +438,7 @@ their codes.
 
 | Code | Case | Named constructors | Interface | Family |
 |---|---|---|---|---|
-| 3002 | `InvalidConfiguration` | `InvalidSettingException::belowOne()`, `InvalidSettingException::notPositiveSeconds()`, `InvalidSettingException::pollInterval()`, `InvalidSettingException::taskSchedulerBinding()`, `InvalidSettingException::eventLoopBinding()` | `InvalidConfigurationException` | Configuration |
+| 3002 | `InvalidConfiguration` | `InvalidSettingException::belowOne()`, `InvalidSettingException::belowZero()`, `InvalidSettingException::notPositiveSeconds()`, `InvalidSettingException::pollInterval()`, `InvalidSettingException::taskSchedulerBinding()`, `InvalidSettingException::eventLoopBinding()` | `InvalidConfigurationException` | Configuration |
 | 3012 | `ResolvedWithItself` | `ResolvedWithItselfException::sameObject()` | `PromiseMisuseException` | Configuration |
 | 3014 | `AllRejected` | `AggregateException::allRejected()` | — | Runtime |
 | 3015 | `WaitWithoutLoop` | `WaitWithoutLoopException::pending()` | `PromiseMisuseException` | Configuration |
@@ -433,7 +448,7 @@ their codes.
 | 3022 | `NullSent` | `NullSentException::reservedForClose()` | `ChannelMisuseException` | Configuration |
 | 3023 | `OutsideFiber` | `OutsideFiberException::wouldWait()` | `ChannelMisuseException` | Configuration |
 | 3024 | `InvalidCapacity` | `InvalidCapacityException::belowOne()` | `InvalidConfigurationException` | Configuration |
-| 3030 | `WorkerAtCapacity` | `WorkerCapacityException::atCapacity()` | — | Runtime |
+| 3030 | `WorkerAtCapacity` | `WorkerCapacityException::atCapacity()`, `WorkerCapacityException::backlogFull()` | — | Runtime |
 | 3032 | `WorkerStopped` | `WorkerMisuseException::stopped()` | — | Configuration |
 | 3040 | `InvalidCronExpression` | `InvalidCronExpressionException::fieldCount()`, `InvalidCronExpressionException::fieldSyntax()`, `InvalidCronExpressionException::fieldRange()` | `InvalidConfigurationException` | Configuration |
 

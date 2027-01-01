@@ -1,6 +1,6 @@
 # ADR-007 — Cron Expressions
 
-**Status:** Accepted (amended 2026-12-28)
+**Status:** Accepted (amended 2026-12-28 and 2027-01-01)
 **Date:** 2026-11-27
 
 ## Context
@@ -39,6 +39,18 @@ so the same minute on another day could be taken for one already checked.
   `pollIntervalSeconds` after the last one, so small delays added up, and with an
   interval close to 60 seconds a minute was skipped now and then. A due task now
   starts when its minute begins.
+
+## Amendment — a clock that is set back (2027-01-01)
+
+Until 6.2.0 the scheduler compared a minute only with the last one it checked.
+When the clock went back by two seconds just after a minute began, the tasks of
+that minute and of the one before ran twice. Since 7.0.0 each task keeps the last
+minute in which it ran, and cron(8) gives the rules: below three hours a task at a
+fixed time does not run again in the minutes that come again, and one with a `*`
+in the minute or the hour follows the new clock; from three hours on the clock was
+wrong before, and every task follows the new one. One rule is ours: a task with a
+`*` does not run again within five minutes of its last run, because cron(8) sleeps
+until the next minute and never sees a step of seconds, and a poll does.
 
 ## Consequences
 

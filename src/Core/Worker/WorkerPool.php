@@ -8,7 +8,9 @@ use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Core\Deferred;
 use KaririCode\Async\Enum\TaskPriority;
 use KaririCode\Async\Exception\InvalidSettingException;
+use KaririCode\Async\Exception\WorkerCapacityException;
 use KaririCode\Async\Exception\WorkerMisuseException;
+use KaririCode\Async\ValueObject\PoolLimits;
 use KaririCode\AsyncPrimitives\Contract\MetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
 
@@ -22,12 +24,14 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * ARFA 1.3: P3 (routes to the least-loaded worker), P5 (latency through an
  * optional MetricsCollector).
  *
- * Preconditions: a task holds its slot until its function returns or throws:
- * call wait() in it instead of returning a pending promise, and do not let it
- * wait for another task of the same pool, because when such tasks hold every
- * slot none goes on. After shutdown(), submit() throws WorkerMisuseException
- * (3032) and the backlog's promises are rejected with it; tasks in flight
- * finish. Latency is reported in milliseconds under async.worker.task.
+ * Preconditions: a task holds its slot until its function returns or throws,
+ * and when PoolLimits say so until the promise that it returns settles. Do not
+ * let it wait for another task of the same pool, because when such tasks hold
+ * every slot none goes on. PoolLimits also limit how many tasks wait: submit()
+ * throws WorkerCapacityException (3030) for one more, whatever its priority.
+ * After shutdown(), submit() throws WorkerMisuseException (3032) and the
+ * backlog's promises are rejected with it; tasks in flight finish. Latency is
+ * reported in milliseconds under async.worker.task.
  *
  * Thread-safety: one pool per loop; its workers are fibers of that loop.
  *
@@ -78,6 +82,9 @@ final class WorkerPool
 
     public private(set) int $totalFailed = 0;
 
+    /** The most tasks that wait for a slot; null for no limit */
+    private ?int $maxBacklog = null;
+
     public function __construct(
         private readonly EventLoop $loop,
         public readonly int $workerCount = 4,
@@ -89,13 +96,30 @@ final class WorkerPool
         }
 
         $this->backlog = new \SplPriorityQueue(); // extracts the data, the default
-        $workers = [new FiberWorker(id: 'worker-0', loop: $this->loop, maxConcurrentFibers: $maxFibersPerWorker)];
+        $this->workers = $this->workers(holdUntilSettled: false);
+    }
 
-        for ($i = 1; $i < $workerCount; ++$i) {
-            $workers[] = new FiberWorker(id: 'worker-' . $i, loop: $this->loop, maxConcurrentFibers: $maxFibersPerWorker);
-        }
+    /** A pool with limits of its own for the tasks that wait, and for those that return a pending promise. */
+    public static function within(PoolLimits $limits, EventLoop $loop, ?MetricsCollector $metrics = null): self
+    {
+        $pool = new self(loop: $loop, workerCount: $limits->workerCount, maxFibersPerWorker: $limits->maxFibersPerWorker, metrics: $metrics);
+        $pool->maxBacklog = $limits->maxBacklog;
+        $pool->workers = $pool->workers($limits->holdUntilSettled);
 
-        $this->workers = $workers;
+        return $pool;
+    }
+
+    /** @return non-empty-list<FiberWorker> */
+    private function workers(bool $holdUntilSettled): array
+    {
+        $workers = [];
+        $index = 0;
+
+        do {
+            $workers[] = new FiberWorker(id: 'worker-' . $index, loop: $this->loop, maxConcurrentFibers: $this->maxFibersPerWorker, holdUntilSettled: $holdUntilSettled);
+        } while (++$index < $this->workerCount);
+
+        return $workers;
     }
 
     // ── Task Submission ──────────────────────────────────────────────────
@@ -115,6 +139,12 @@ final class WorkerPool
     ): PromiseContract {
         if ($this->stopped) {
             throw WorkerMisuseException::stopped();
+        }
+
+        $this->drainBacklog(); // a slot that has just become free counts
+
+        if ($this->maxBacklog !== null && $this->backlog->count() >= $this->maxBacklog && $this->isFull($this->leastLoaded())) {
+            throw WorkerCapacityException::backlogFull($this->maxBacklog);
         }
 
         ++$this->totalSubmitted;
@@ -143,6 +173,11 @@ final class WorkerPool
         }
 
         return $best;
+    }
+
+    private function isFull(FiberWorker $worker): bool
+    {
+        return $worker->activeFibers >= $this->maxFibersPerWorker;
     }
 
     /**
@@ -178,7 +213,7 @@ final class WorkerPool
         while (!$this->backlog->isEmpty()) {
             $worker = $this->leastLoaded();
 
-            if ($worker->activeFibers >= $this->maxFibersPerWorker) {
+            if ($this->isFull($worker)) {
                 break;
             }
 
