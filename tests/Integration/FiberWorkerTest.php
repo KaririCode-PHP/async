@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Tests\Integration;
 
+use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Core\Channel\UnbufferedChannel;
+use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Core\Worker\FiberWorker;
 use KaririCode\Async\Enum\WorkerStatus;
 use KaririCode\Async\Exception\ChannelMisuseException;
@@ -12,6 +14,7 @@ use KaririCode\Async\Exception\OutsideFiberException;
 use KaririCode\Async\Exception\WorkerCapacityException;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -131,5 +134,48 @@ final class FiberWorkerTest extends TestCase
         $this->expectExceptionCode(3023);
 
         (new UnbufferedChannel(new LoopDriver()))->send('no receiver, no fiber');
+    }
+
+    /** @return iterable<string, array{bool, int, int}> the option, the slots in use while the promise is pending, and after it */
+    public static function slotsOfAPendingPromise(): iterable
+    {
+        yield 'until the function returns' => [false, 0, 0];
+        yield 'until the promise settles' => [true, 1, 0];
+    }
+
+    #[Test]
+    #[DataProvider('slotsOfAPendingPromise')]
+    public function aTaskThatReturnsAPendingPromiseHoldsItsSlotOnlyWhenAsked(bool $hold, int $during, int $after): void
+    {
+        $loop = new LoopDriver();
+        $worker = new FiberWorker('w', $loop, maxConcurrentFibers: 1, holdUntilSettled: $hold);
+        $slots = [];
+
+        foreach ([static fn(): PromiseContract => Promise::delay(0.01, $loop), static fn(): PromiseContract => Promise::rejected(new \RuntimeException('refused'), $loop), static fn(): never => throw new \RuntimeException('thrown')] as $task) {
+            $outcome = $worker->submit($task);
+            $loop->delay(0.005, static function () use ($worker, &$slots): void {
+                $slots[] = $worker->activeFibers;
+            });
+            $outcome->finally(static function () use ($worker, &$slots): void {
+                $slots[] = $worker->activeFibers;
+            });
+            $loop->run();
+        }
+
+        self::assertSame([$during, $after, $after, 0, $after, 0], $slots, 'who hears of the outcome finds the slot free');
+        self::assertSame(WorkerStatus::Idle, $worker->status);
+    }
+
+    /** PHP destroys a fiber that nothing can resume, and no promise settles then. */
+    #[Test]
+    public function aFiberThatNothingCanResumeFreesItsSlotAlsoWhenThePromiseWouldHoldIt(): void
+    {
+        $loop = new LoopDriver();
+        $worker = new FiberWorker('w', $loop, holdUntilSettled: true);
+        $worker->submit(static fn(): mixed => \Fiber::suspend());
+        $loop->run();
+        gc_collect_cycles();
+
+        self::assertSame(0, $worker->activeFibers);
     }
 }

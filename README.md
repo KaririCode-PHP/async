@@ -283,6 +283,14 @@ $loop->run();
 echo implode(' ', $ran), "\n"; // a b d c: a and b take the two slots; Critical leaves the backlog first
 ```
 
+`WorkerPool::within(new PoolLimits(maxBacklog: 100, holdUntilSettled: true), $loop)`
+makes a pool with two limits more. `maxBacklog` is how many tasks may wait:
+`submit()` refuses one more (3030), and with 0 none waits. `holdUntilSettled` keeps
+the slot of a task that returns a pending promise until that promise settles, so
+the limit holds for its operation too; `FiberWorker` has it as well. Do not let
+such a task return the promise of another task of the same pool: they would wait
+for ever.
+
 `shutdown()` rejects the backlog and refuses new tasks (3032); tasks in
 flight finish. A `MetricsCollector` from kariricode/async-primitives,
 passed as `metrics:`, receives each task's latency as `async.worker.task`. If
@@ -344,7 +352,10 @@ such as 30 February, is accepted.
 
 The scheduler reads the clock at the start of each minute, which is when a due
 task starts, and every `pollIntervalSeconds` in between (1 by default, at most
-60).
+60). When the clock is set back by less than three hours, minutes come again, and
+as in cron(8) a task at a fixed time does not run in them twice. A task with a `*`
+in the minute or the hour follows the new clock, but for the last five minutes in
+which it ran. After a longer step every task follows the new clock.
 
 ## Integrations
 
@@ -409,11 +420,11 @@ declared one.
 - Everything runs on one thread and one loop: tasks interleave only where a fiber suspends, not in parallel: CPU-bound work blocks every other task.
 - A promise cannot be cancelled. When the time limit of `CircuitBreakerBridge` passes, its promise rejects and the operation goes on. The limit does not apply to an operation that blocks: it ends late and counts as a success ([SPEC-001](docs/spec/SPEC-001-async-component.md)).
 - A rejection that nobody handles is dropped without a report: add `catch()` to a promise whose failure matters ([ADR-001](docs/adr/ADR-001-independent-promise.md)).
-- `resolve()` with a promise that is still pending does not settle yours yet: until that promise settles, a later `resolve()` or `reject()` still counts, where Promises/A+ would ignore it.
-- The backlog of a `WorkerPool` has no size limit, and its tasks are lost with the process.
-- A worker or pool counts a task until its function returns. A task that returns a pending promise frees its slot at once, so the limit does not hold for that operation. The tasks that wait take the free slot only when the promise of a task settles or another task is submitted: call `wait()` inside the task.
-- A task that waits for another task of the same pool keeps its slot meanwhile. When such tasks hold every slot, none of them goes on.
-- `CronScheduler` does not run a minute that it missed, runs one again when the clock is set back to it, and every process that starts one runs the tasks ([ADR-007](docs/adr/ADR-007-cron-expressions.md)).
+- The backlog of a `WorkerPool` has no size limit unless `PoolLimits` give it a `maxBacklog`, and its tasks are lost with the process.
+- A worker or pool counts a task until its function returns. A task that returns a pending promise frees its slot at once, so the limit does not hold for that operation, unless `holdUntilSettled` is true ([ADR-004](docs/adr/ADR-004-worker-pool-strategy.md)).
+- A task that waits for another task of the same pool keeps its slot meanwhile, and with `holdUntilSettled` so does one that returns the promise of another task. When such tasks hold every slot, none of them goes on.
+- `CronScheduler` does not run a minute that it missed, and every process that starts one runs the tasks ([ADR-007](docs/adr/ADR-007-cron-expressions.md)).
+- `CacheIntegration::remember()` computes a missing key once for the calls of one object: another process, or another object over the same cache, computes it too ([ADR-008](docs/adr/ADR-008-optional-psr-integrations.md)).
 - A worker-pool task that waits forever keeps its slot; the pool does not time it out ([ADR-004](docs/adr/ADR-004-worker-pool-strategy.md)).
 - A closed channel never reopens, so a retry policy must not retry a send to it ([ADR-005](docs/adr/ADR-005-exceptions-and-the-as-block.md)).
 - A pending promise keeps every handler added to it, and a `BroadcastChannel` every subscriber until you close or unsubscribe it. In a process that runs for long, do not race each job against one promise that stays pending.
@@ -431,11 +442,11 @@ its own final class, built only by its named constructors, one per rule
 `PromiseMisuseException` and `ChannelMisuseException` take the failures of
 their codes. What varies is typed data on the failure: `$setting`,
 `$capacity`, `$expression` and `$field`, `$operation`,
-`$maxConcurrentFibers`, `$reasons`.
+`$maxConcurrentFibers`, `$maxBacklog`, `$reasons`.
 
 | Code | Exception | Interface | Family | Named constructors | When |
 |---|---|---|---|---|---|
-| 3002 | `InvalidSettingException` | `InvalidConfigurationException` | Configuration | `belowOne()`, `notPositiveSeconds()`, `pollInterval()`, `taskSchedulerBinding()`, `eventLoopBinding()` | a count, interval or timeout out of range, or a container binding of another type |
+| 3002 | `InvalidSettingException` | `InvalidConfigurationException` | Configuration | `belowOne()`, `belowZero()`, `notPositiveSeconds()`, `pollInterval()`, `taskSchedulerBinding()`, `eventLoopBinding()` | a count, interval or timeout out of range, or a container binding of another type |
 | 3012 | `ResolvedWithItselfException` | `PromiseMisuseException` | Configuration | `sameObject()` | a promise resolved with itself |
 | 3014 | `AggregateException` | — | Runtime | `allRejected()` | every promise of `any()` rejected |
 | 3015 | `WaitWithoutLoopException` | `PromiseMisuseException` | Configuration | `pending()` | `wait()` on a pending promise without a loop |
@@ -445,7 +456,7 @@ their codes. What varies is typed data on the failure: `$setting`,
 | 3022 | `NullSentException` | `ChannelMisuseException` | Configuration | `reservedForClose()` | null sent |
 | 3023 | `OutsideFiberException` | `ChannelMisuseException` | Configuration | `wouldWait()` | an operation that would wait, outside a fiber |
 | 3024 | `InvalidCapacityException` | `InvalidConfigurationException` | Configuration | `belowOne()` | a buffer capacity below 1 |
-| 3030 | `WorkerCapacityException` | — | Runtime | `atCapacity()` | a worker at its fiber limit |
+| 3030 | `WorkerCapacityException` | — | Runtime | `atCapacity()`, `backlogFull()` | a worker at its fiber limit, or a pool whose workers and backlog are full |
 | 3032 | `WorkerMisuseException` | — | Configuration | `stopped()` | a stopped worker or pool |
 | 3040 | `InvalidCronExpressionException` | `InvalidConfigurationException` | Configuration | `fieldCount()`, `fieldSyntax()`, `fieldRange()` | a cron expression without five fields, or a field outside its syntax or range |
 

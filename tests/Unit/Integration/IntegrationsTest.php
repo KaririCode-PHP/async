@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Tests\Unit\Integration;
 
+use KaririCode\Async\Contract\Promise as PromiseContract;
 use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Integration\ArfaAsyncProcessor;
 use KaririCode\Async\Integration\CacheIntegration;
@@ -15,6 +16,7 @@ use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\SimpleCache\CacheInterface;
 
 #[CoversClass(CacheIntegration::class)]
 #[CoversClass(EventDispatchBridge::class)]
@@ -190,6 +192,69 @@ final class IntegrationsTest extends TestCase
                 self::fail($message);
             } catch (\RuntimeException $e) {
                 self::assertSame($message, $e->getMessage());
+            }
+        }
+    }
+
+    /** Two requests miss the same key at once: one computes, and both get its outcome. */
+    #[Test]
+    public function aMissingKeyIsComputedOnceWhileItsPromiseIsPending(): void
+    {
+        $loop = new LoopDriver();
+        $async = new CacheIntegration(new ArrayCache(), $loop);
+        $computed = [];
+        $compute = static function (string $name, ?\Throwable $failure = null) use ($loop, &$computed): \Closure {
+            return static function () use ($name, $failure, $loop, &$computed): PromiseContract {
+                $computed[] = $name;
+
+                return Promise::delay(0.002, $loop)->then(static fn(): string => $failure === null ? $name : throw $failure);
+            };
+        };
+
+        $first = $async->remember('k', $compute('first'));
+        $second = $async->remember('k', $compute('second'));
+        $other = $async->remember('another', $compute('other'));
+        $failure = new \RuntimeException('not computed');
+        $lost = [$async->remember('lost', $compute('lost', $failure)), $async->remember('lost', $compute('lost too'))];
+        $loop->run();
+
+        self::assertSame(['first', 'first', 'other'], [$first->wait(), $second->wait(), $other->wait()]);
+
+        foreach ($lost as $promise) {
+            try {
+                $promise->wait();
+                self::fail('both wait for the same failure');
+            } catch (\RuntimeException $thrown) {
+                self::assertSame($failure, $thrown);
+            }
+        }
+
+        self::assertSame('again', $async->remember('lost', $compute('again'))->wait(), 'a failure is not kept');
+        self::assertSame(['first', 'other', 'lost', 'again'], $computed);
+    }
+
+    /** The cache refuses the value: the call fails, and the next one computes again. */
+    #[Test]
+    public function aValueThatTheCacheDoesNotTakeIsComputedAgain(): void
+    {
+        $loop = new LoopDriver();
+        $cache = $this->createMock(CacheInterface::class);
+        $cache->method('set')->willThrowException(new \RuntimeException('read only'));
+        $async = new CacheIntegration($cache, $loop);
+        $computed = [];
+        $compute = static function () use (&$computed): string {
+            $computed[] = 'computed';
+
+            return 'value';
+        };
+
+        for ($call = 1; $call <= 2; ++$call) {
+            try {
+                $async->remember('k', $compute)->wait();
+                self::fail('the failure of the cache reaches the caller');
+            } catch (\RuntimeException $refused) {
+                self::assertSame('read only', $refused->getMessage());
+                self::assertCount($call, $computed);
             }
         }
     }

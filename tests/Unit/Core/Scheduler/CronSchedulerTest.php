@@ -251,4 +251,64 @@ final class CronSchedulerTest extends TestCase
 
         self::assertSame(['00:43', '00:44'], $runs);
     }
+
+    /** @return iterable<string, array{string, int, list<string>}> the expression, the step back in minutes, and the minutes that ran */
+    public static function stepsBack(): iterable
+    {
+        yield 'a fixed time, a moment' => ['30 12 * * *', 1, ['12:30']];
+        yield 'a fixed time, under three hours' => ['30 12 * * *', 179, ['12:30']];
+        yield 'a fixed time, three hours' => ['30 12 * * *', 180, ['12:30', '12:30']];
+        yield 'a fixed time that did not come before the step' => ['29 12 * * *', 1, ['12:29']];
+        yield 'every minute, a moment' => ['* 12 * * *', 4, ['12:30', '12:31']];
+        yield 'every minute, more than a moment' => ['* 12 * * *', 5, ['12:30', '12:25', '12:26', '12:27', '12:28', '12:29', '12:30', '12:31']];
+        yield 'every hour, more than a moment' => ['30 * * * *', 60, ['12:30', '11:30', '12:30']];
+    }
+
+    /**
+     * The scheduler starts at 12:30, and then the clock is set back.
+     *
+     * @param list<string> $expected
+     */
+    #[Test]
+    #[DataProvider('stepsBack')]
+    public function aMinuteThatComesAgainRunsAsCronDoesIt(string $expression, int $back, array $expected): void
+    {
+        $clock = new ManualClock('2026-11-27 12:30:01+00:00');
+        $timer = static fn(): null => null;
+        $loop = $this->createMock(EventLoop::class);
+        $loop->method('delay')->willReturnCallback(static function (float $seconds, callable $callback) use (&$timer): string {
+            $timer = $callback(...);
+
+            return 'timer';
+        });
+        $loop->method('defer')->willReturnCallback(static function (callable $callback): string {
+            $callback();
+
+            return 'deferred';
+        });
+        $cron = new CronScheduler($loop, clock: $clock);
+        $runs = [];
+        $cron->register($expression, static function () use (&$runs, $clock): void {
+            $runs[] = $clock->now()->format('H:i');
+        });
+        $cron->start();
+        $timer();
+        $clock->advance(-60.0 * $back);
+
+        for ($minute = 0; $minute <= $back + 1; ++$minute) {
+            $timer();
+            $timer(); // a second poll in the same minute
+            $clock->advance(60.0);
+        }
+
+        self::assertSame($expected, $runs);
+    }
+
+    #[Test]
+    public function anExpressionRepeatsWithAStarInTheMinuteOrTheHour(): void
+    {
+        $repeats = array_map(static fn(string $expression): bool => (new CronExpression($expression))->repeats, ['* 3 * * *', '*/5 3 * * *', '0 * * * *', '0,15-45/5 3 * * *', '0 3 * * *']);
+
+        self::assertSame([true, true, true, false, false], $repeats);
+    }
 }

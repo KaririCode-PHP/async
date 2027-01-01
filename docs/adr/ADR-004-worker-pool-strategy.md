@@ -1,6 +1,6 @@
 # ADR-004 — Fiber-Based Worker Pool
 
-**Status:** Accepted (amended 2026-11-27)
+**Status:** Accepted (amended 2027-01-01)
 **Date:** 2026-03-01
 
 ## Context
@@ -28,6 +28,19 @@ fifth, fourth, third, second.
 - `shutdown()` refuses later submissions and rejects the backlog with 3032;
   tasks in flight finish. The workers are the pool's own, so the pool's
   flag is enough to stop new work.
+
+## Amendment — a slot until the promise settles, and a limit for the backlog (2027-01-01)
+
+- `holdUntilSettled` keeps the slot of a task until the promise that it returns
+  settles, so the limit also holds for an operation that the task only starts. It
+  is off by default: tasks that each return the promise of another task of the
+  same pool would hold every slot and wait for ever. The worker registers its own
+  handler first, so the pool finds the slot free when it hears of the outcome.
+- `maxBacklog` limits how many tasks wait. One more is refused with 3030, as a
+  full `FiberWorker` does, also when it is more urgent than those that wait: to drop
+  one of them instead would reject a promise that somebody already holds.
+- `WorkerPool::within()` takes both with the other counts in a `PoolLimits`, and the
+  constructor stays as it was, with four parameters (KaririCode Specification §13).
 
 ## Consequences
 

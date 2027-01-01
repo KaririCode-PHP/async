@@ -21,9 +21,9 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * they run after the current code even when the promise is already
  * settled.
  *
- * Preconditions: settles once, later settlements being ignored; resolved with
- * a promise that is still pending it is not settled yet, and a later resolve()
- * or reject() still counts (§2.3.2.1 would ignore it). Handlers are deferred to
+ * Preconditions: the first resolve() or reject() decides, and later ones are
+ * ignored, also while the promise that it was resolved with is still pending
+ * (§2.3.2.1). Handlers are deferred to
  * the loop, or run synchronously without one; a pending promise keeps all of
  * them. wait() follows the contract: a fiber parks, {main} runs the loop (not
  * from inside a loop callback), and without a loop a pending promise cannot be
@@ -79,6 +79,9 @@ final class Promise implements PromiseContract
 
     private ?\Throwable $reason = null;
 
+    /** Whether resolve() or reject() was called: the outcome can still be pending, with the promise that decides it. */
+    private bool $decided = false;
+
     /**
      * First in, first out without renumbering on each dequeue (KC-PERF-003).
      *
@@ -123,16 +126,29 @@ final class Promise implements PromiseContract
      */
     public function resolve(mixed $value): void
     {
-        if ($this->state !== PromiseState::Pending) {
-            return;
+        if (!$this->decided) {
+            $this->decided = true;
+            $this->follow($value);
         }
+    }
 
+    public function reject(\Throwable $reason): void
+    {
+        if (!$this->decided) {
+            $this->decided = true;
+            $this->fail($reason);
+        }
+    }
+
+    /** The resolution procedure, also for what an adopted promise fulfils with. */
+    private function follow(mixed $value): void
+    {
         if ($value === $this) {
-            $this->reject(ResolvedWithItselfException::sameObject()); // §2.3.1
-        } elseif ($value instanceof PromiseContract) {
-            $value->then($this->resolve(...), $this->reject(...)); // §2.3.2: adopt its state
-        } elseif (\is_object($value) && method_exists($value, 'then')) {
-            $this->adoptThenable($value->then(...)); // §2.3.3
+            $this->fail(ResolvedWithItselfException::sameObject()); // §2.3.1
+        } elseif ($value instanceof self) {
+            $value->then($this->follow(...), $this->fail(...)); // §2.3.2: adopt its state
+        } elseif (\is_object($value) && method_exists($value, 'then') && \is_callable([$value, 'then'])) {
+            $this->adoptThenable($value->then(...)); // §2.3.3; a then() that is private makes no promise
         } else {
             $this->fulfill($value); // §2.3.4
         }
@@ -156,10 +172,10 @@ final class Promise implements PromiseContract
                 }
             };
         };
-        $reject = $once($this->reject(...));
+        $reject = $once($this->fail(...));
 
         try {
-            $then($once($this->resolve(...)), $reject);
+            $then($once($this->follow(...)), $reject);
         } catch (\Throwable $e) {
             $reject($e);
         }
@@ -176,12 +192,8 @@ final class Promise implements PromiseContract
         $this->drainHandlers();
     }
 
-    public function reject(\Throwable $reason): void
+    private function fail(\Throwable $reason): void
     {
-        if ($this->state !== PromiseState::Pending) {
-            return;
-        }
-
         $this->state = PromiseState::Rejected;
         $this->reason = $reason;
         $this->drainHandlers();

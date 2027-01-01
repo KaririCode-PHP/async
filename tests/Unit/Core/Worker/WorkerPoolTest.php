@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace KaririCode\Async\Tests\Unit\Core\Worker;
 
+use KaririCode\Async\Contract\Promise as PromiseContract;
+use KaririCode\Async\Core\Promise;
 use KaririCode\Async\Core\Worker\WorkerPool;
 use KaririCode\Async\Core\Worker\WorkerTask;
 use KaririCode\Async\Enum\PromiseState;
 use KaririCode\Async\Enum\TaskPriority;
 use KaririCode\Async\Exception\InvalidConfigurationException;
+use KaririCode\Async\Exception\InvalidSettingException;
+use KaririCode\Async\Exception\WorkerCapacityException;
 use KaririCode\Async\Exception\WorkerMisuseException;
+use KaririCode\Async\ValueObject\PoolLimits;
 use KaririCode\AsyncPrimitives\Contract\MetricsCollector;
 use KaririCode\AsyncPrimitives\Core\Monitor\InMemoryMetricsCollector;
 use KaririCode\EventLoop\Contract\EventLoop;
 use KaririCode\EventLoop\LoopDriver;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -22,6 +28,9 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(WorkerPool::class)]
 #[CoversClass(WorkerTask::class)]
 #[CoversClass(WorkerMisuseException::class)]
+#[CoversClass(WorkerCapacityException::class)]
+#[CoversClass(InvalidSettingException::class)]
+#[CoversClass(PoolLimits::class)]
 final class WorkerPoolTest extends TestCase
 {
     private EventLoop $loop;
@@ -297,5 +306,96 @@ final class WorkerPoolTest extends TestCase
         $latency = $metrics->tracker('async.worker.task')?->average() ?? 0.0;
         self::assertGreaterThanOrEqual(15.0, $latency);
         self::assertLessThan(1_000.0, $latency);
+    }
+
+    /** The limit holds for the operation of a promise, and the tasks that wait start when it settles. */
+    #[Test]
+    public function aPoolCanHoldASlotUntilThePromiseOfItsTaskSettles(): void
+    {
+        $running = ['until the function returns' => 3, 'until the promise settles' => 1];
+
+        foreach (array_keys($running) as $index => $name) {
+            $loop = new LoopDriver();
+            $pool = WorkerPool::within(new PoolLimits(workerCount: 1, maxFibersPerWorker: 1, holdUntilSettled: $index === 1), $loop);
+            [$open, $most] = [0, 0];
+
+            for ($task = 0; $task < 3; ++$task) {
+                $pool->submit(static function () use ($loop, &$open, &$most): PromiseContract {
+                    $most = max($most, ++$open);
+
+                    return Promise::delay(0.002, $loop)->finally(static function () use (&$open): void {
+                        --$open;
+                    });
+                });
+                $loop->delay(0.0005 * $task, static fn(): int => $pool->totalSubmitted);
+            }
+
+            $pool->submit(static fn(): null => null);
+            $loop->run();
+
+            self::assertLessThanOrEqual($running[$name], $most, $name);
+            self::assertSame([4, 0], [$pool->totalCompleted, $pool->backlogSize], $name);
+        }
+
+        self::assertSame(1, $most);
+    }
+
+    /** @return iterable<string, array{int|null, int}> the limit, and how many of five tasks are taken by a pool of two slots */
+    public static function backlogLimits(): iterable
+    {
+        yield 'no limit' => [null, 5];
+        yield 'two tasks wait' => [2, 4];
+        yield 'none waits' => [0, 2];
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    #[DataProvider('backlogLimits')]
+    public function aFullBacklogRefusesOneMoreTaskWhateverItsPriority(?int $limit, int $taken): void
+    {
+        $loop = new LoopDriver();
+        $pool = WorkerPool::within(new PoolLimits(workerCount: 2, maxFibersPerWorker: 1, maxBacklog: $limit), $loop);
+
+        for ($task = 0; $task < 5; ++$task) {
+            try {
+                $pool->submit(static fn(): null => null, TaskPriority::Critical);
+            } catch (WorkerCapacityException $full) {
+                self::assertSame([3030, $limit], [$full->getCode(), $full->maxBacklog]);
+            }
+        }
+
+        self::assertSame([$taken, $taken - 2], [$pool->totalSubmitted, $pool->backlogSize]);
+        $loop->run();
+        self::assertSame($taken, $pool->totalCompleted);
+
+        $pool->submit(static fn(): null => null);
+        self::assertSame(0, $pool->backlogSize, 'a free slot takes a task at once');
+    }
+
+    /** @return iterable<string, array{\Closure(): PoolLimits, InvalidSettingException}> */
+    public static function limitsOutOfRange(): iterable
+    {
+        yield 'no worker' => [static fn(): PoolLimits => new PoolLimits(workerCount: 0), InvalidSettingException::belowOne('workerCount')];
+        yield 'no fiber' => [static fn(): PoolLimits => new PoolLimits(maxFibersPerWorker: 0), InvalidSettingException::belowOne('maxFibersPerWorker')];
+        yield 'less than no task' => [static fn(): PoolLimits => new PoolLimits(maxBacklog: -1), InvalidSettingException::belowZero('maxBacklog')];
+    }
+
+    /** @param \Closure(): PoolLimits $limits */
+    #[Group('fail-closed')]
+    #[Test]
+    #[DataProvider('limitsOutOfRange')]
+    public function limitsOutOfRangeAreRefused(\Closure $limits, InvalidSettingException $refusal): void
+    {
+        $this->expectExceptionObject($refusal);
+
+        $limits();
+    }
+
+    #[Test]
+    public function thePoolOfTheDefaultLimitsIsTheDefaultPool(): void
+    {
+        $loop = new LoopDriver();
+
+        self::assertEquals(new WorkerPool($loop), WorkerPool::within(new PoolLimits(), $loop));
     }
 }

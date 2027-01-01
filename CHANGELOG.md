@@ -6,11 +6,33 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `WorkerPool::within()` takes `PoolLimits`. With its `maxBacklog`, `submit()` throws `WorkerCapacityException`
+  (3030, `backlogFull()`, `$maxBacklog`) when every slot is in use and so many tasks wait. With its
+  `holdUntilSettled`, which `FiberWorker` has too, a task that returns a pending promise keeps its slot until that
+  promise settles. Without them a pool works as before.
+- `CronExpression::$repeats` and `InvalidSettingException::belowZero()`.
+
+### Fixed
+
+- `CronScheduler` does not run a task twice in a minute that comes again because the clock was set back. It follows
+  cron(8): see the README, *Scheduling*, and ADR-007.
+- `CacheIntegration::remember()` computes a missing key once while its promise is pending, and gives the outcome to
+  every call that misses the key meanwhile.
+- `Promise::resolve()` takes an object whose `then()` is private for a plain value. It threw PHP's `Error`.
+
 ### Documentation
 
 - SECURITY.md has a section on the supply chain: the runtime dependencies, the locks and
   what CI and a release check.
 - The quality record names the correction that Xdebug had when it counted the branches.
+
+### Breaking changes
+
+- `Promise::resolve()` with a promise or a thenable that is still pending decides the outcome: a later `resolve()`
+  or `reject()` is ignored, as Promises/A+ §2.3.2.1 asks. Until 6.2.0 it still counted. A program that settled a
+  promise early in that way, for example to give up waiting, now uses `PromiseAggregator::race()`.
 
 ## [6.2.0] - 2026-12-28
 

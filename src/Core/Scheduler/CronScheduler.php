@@ -21,8 +21,11 @@ use Psr\Clock\ClockInterface;
  * (3040) from register() (CronExpression lists the syntax); the poll
  * interval is above 0 and at most 60 seconds (3002); call start() and run
  * the loop. A task runs at most once per minute, and a minute the loop was
- * too busy to poll is not caught up; when the clock is set back, the minutes
- * that come again run again.
+ * too busy to poll is not caught up. When the clock is set back by less than
+ * three hours, a task at a fixed time does not run again in the minutes that
+ * come again; one with a * in the minute or the hour follows the new clock,
+ * but for the last five minutes in which it ran. After a longer step every
+ * task follows the new clock.
  *
  * Thread-safety: one scheduler per loop; tasks run from that loop.
  *
@@ -57,7 +60,7 @@ use Psr\Clock\ClockInterface;
  * assert($runs === 1);
  * ```
  *
- * References: ADR-007 (Cron Expressions); ADR-005; crontab(5).
+ * References: ADR-007 (Cron Expressions); ADR-005; crontab(5); cron(8).
  *
  * @see https://man7.org/linux/man-pages/man5/crontab.5.html
  *
@@ -67,7 +70,13 @@ use Psr\Clock\ClockInterface;
  */
 final class CronScheduler
 {
-    /** @var array<string, array{cron: CronExpression, task: \Closure(): mixed, descriptor: TaskDescriptor}> */
+    /** A clock that is set back by so many minutes was wrong before, and the new time counts, as in cron(8). */
+    private const int CORRECTION = 180;
+
+    /** Within so many minutes a task that repeats does not run again either: the clock was only put right by a moment. */
+    private const int MOMENT = 5;
+
+    /** @var array<string, array{cron: CronExpression, task: \Closure(): mixed, descriptor: TaskDescriptor, ranIn: int|null}> ranIn: minutes since the Unix epoch */
     private array $jobs = [];
 
     private ?string $tickCallbackId = null;
@@ -110,7 +119,7 @@ final class CronScheduler
             scheduledAt: (float) $this->clock->now()->format('U.u'),
         );
 
-        $this->jobs[$descriptor->id] = ['cron' => $cron, 'task' => $task(...), 'descriptor' => $descriptor];
+        $this->jobs[$descriptor->id] = ['cron' => $cron, 'task' => $task(...), 'descriptor' => $descriptor, 'ranIn' => null];
 
         return $descriptor;
     }
@@ -175,15 +184,28 @@ final class CronScheduler
             return; // this minute was checked already
         }
 
+        if ($this->lastMinute !== null && $this->lastMinute - $minute >= self::CORRECTION) {
+            foreach (array_keys($this->jobs) as $id) {
+                $this->jobs[$id]['ranIn'] = null;
+            }
+        }
+
         $this->lastMinute = $minute;
 
-        foreach ($this->jobs as $job) {
-            if ($job['cron']->matches($now)) {
+        foreach ($this->jobs as $id => $job) {
+            if ($job['cron']->matches($now) && !self::ranAlready(cron: $job['cron'], ranIn: $job['ranIn'], minute: $minute)) {
+                $this->jobs[$id]['ranIn'] = $minute;
                 $this->loop->defer(function () use ($job): void {
                     $this->runDetached($job['task'], $job['descriptor']);
                 });
             }
         }
+    }
+
+    /** Whether the clock was set back, and the task ran in this minute or in a later one. */
+    private static function ranAlready(CronExpression $cron, ?int $ranIn, int $minute): bool
+    {
+        return $ranIn !== null && $minute <= $ranIn && (!$cron->repeats || $ranIn - $minute < self::MOMENT);
     }
 
     /**

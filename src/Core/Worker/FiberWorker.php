@@ -23,10 +23,11 @@ use KaririCode\EventLoop\Contract\EventLoop;
  * from submit() until the task ends, so a burst in one tick is capped too:
  * submit() beyond that throws WorkerCapacityException (3030) instead of
  * queueing — WorkerPool adds a backlog. A task ends when its function returns
- * or throws: a pending promise that it returns holds no slot, so call wait()
- * in the task to count that operation too. After stop(), submit() throws
- * WorkerMisuseException (3032); tasks in flight finish. A task that waits
- * forever keeps its slot.
+ * or throws: a pending promise that it returns holds no slot, unless
+ * holdUntilSettled is true. Then the slot is free when that promise settles,
+ * so no task may return the promise of a later task of the same worker. After
+ * stop(), submit() throws WorkerMisuseException (3032); tasks in flight
+ * finish. A task that waits forever keeps its slot.
  *
  * Thread-safety: runs its tasks as fibers of one loop.
  *
@@ -67,6 +68,7 @@ final class FiberWorker implements WorkerContract
         public readonly string $id,
         private readonly EventLoop $loop,
         private readonly int $maxConcurrentFibers = 16,
+        private readonly bool $holdUntilSettled = false,
     ) {
         if ($maxConcurrentFibers < 1) {
             throw InvalidSettingException::belowOne('maxConcurrentFibers');
@@ -96,14 +98,25 @@ final class FiberWorker implements WorkerContract
         ++$this->activeFibers;
         $this->status = WorkerStatus::Running;
 
+        if ($this->holdUntilSettled) {
+            $release = $this->release(...);
+            $deferred->promise->then($release, $release); // the first handler: whoever hears of the outcome next finds the slot free
+        }
+
         $this->loop->defer(function () use ($task, $deferred): void {
             $fiber = new \Fiber(function () use ($task, $deferred): void {
+                $ended = false;
+
                 try {
                     $deferred->resolve($task());
+                    $ended = true;
                 } catch (\Throwable $error) {
                     $deferred->reject($error);
+                    $ended = true;
                 } finally {
-                    $this->release();
+                    if (!$this->holdUntilSettled || !$ended) { // not ended: PHP destroys a fiber that nothing can resume
+                        $this->release();
+                    }
                 }
             });
 

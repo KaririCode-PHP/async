@@ -19,7 +19,8 @@ use Psr\SimpleCache\CacheInterface;
  * Preconditions: the cache's own calls still block when they run — this
  * moves them to a later tick, it does not make them non-blocking.
  * remember() treats a cached null as a miss, since PSR-16 get() cannot
- * tell them apart.
+ * tell them apart. It computes a missing key once at a time, for the calls of
+ * this object only.
  *
  * Thread-safety: one loop; the cache calls run in its callbacks.
  *
@@ -49,6 +50,9 @@ use Psr\SimpleCache\CacheInterface;
  */
 final class CacheIntegration
 {
+    /** @var array<array-key, PromiseContract<mixed>> What remember() computes now, by key */
+    private array $computing = [];
+
     public function __construct(
         private readonly CacheInterface $cache,
         private readonly EventLoop $loop,
@@ -117,8 +121,9 @@ final class CacheIntegration
 
     /**
      * Get-or-set with async computation: when $compute returns a promise, or
-     * another object with then(), the value it fulfils with is stored. Until
-     * then the key is still missing, and another call computes it too.
+     * another object with then(), the value it fulfils with is stored. A call
+     * that misses the key until then gets that outcome, a failure too, and
+     * computes nothing. What fails is not kept: the next call computes again.
      *
      * @template TValue
      *
@@ -141,16 +146,28 @@ final class CacheIntegration
                     return;
                 }
 
-                $store = function (mixed $value) use ($key, $ttl): mixed {
-                    $this->cache->set($key, $value, $ttl);
+                if (isset($this->computing[$key])) {
+                    $deferred->resolve($this->computing[$key]);
 
-                    return $value;
-                };
-                $computed = $compute();
-                $deferred->resolve(
-                    \is_object($computed) && method_exists($computed, 'then')
-                        ? Promise::resolved($computed, $this->loop)->then($store)
-                        : $store($computed),
+                    return;
+                }
+
+                $this->computing[$key] = $deferred->promise;
+                Promise::defer($compute, $this->loop)->then(
+                    function (mixed $value) use ($key, $ttl, $deferred): void {
+                        unset($this->computing[$key]);
+
+                        try {
+                            $this->cache->set($key, $value, $ttl);
+                            $deferred->resolve($value);
+                        } catch (\Throwable $e) {
+                            $deferred->reject($e);
+                        }
+                    },
+                    function (\Throwable $reason) use ($key, $deferred): void {
+                        unset($this->computing[$key]);
+                        $deferred->reject($reason);
+                    },
                 );
             } catch (\Throwable $e) {
                 $deferred->reject($e);
